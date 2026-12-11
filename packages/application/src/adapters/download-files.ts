@@ -59,6 +59,7 @@ export function createDownloadFiles(
       const resultPath =
         albumPath ??
         (manifest.plan.source.kind !== 'playlist' &&
+        manifest.plan.source.kind !== 'artist' &&
         manifest.plan.tracks.length === 1
           ? buildTrackLayout(track.track, variant.container, {
               root: manifest.destination,

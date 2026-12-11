@@ -1,3 +1,4 @@
+import { useArtistPreview } from './useArtistPreview.js';
 import { tracksQuantity } from './quantity.js';
 import { LogoutDialog } from './LogoutDialog.js';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ import {
   FormControlLabel,
   LinearProgress,
   Paper,
+  TablePagination,
   Radio,
   Stack,
   Snackbar,
@@ -74,7 +76,12 @@ function artworkUrl(artwork?: ArtworkDto) {
 function variantName(value: VariantSelection) {
   return `${value.codec.toUpperCase()} / ${value.container.toUpperCase()}${value.bitrate === undefined ? ' · битрейт не указан' : ` · ${value.bitrate} кбит/с`}${value.lossless ? ' · без потерь' : ''}`;
 }
-const kindNames = { track: 'Трек', album: 'Альбом', playlist: 'Плейлист' };
+const kindNames = {
+  track: 'Трек',
+  album: 'Альбом',
+  playlist: 'Плейлист',
+  artist: 'Исполнитель',
+};
 function metadata(item: JsonObject): JsonObject {
   return typeof item.track === 'object' &&
     item.track !== null &&
@@ -112,7 +119,11 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
   >('home');
   const [dark, setDark] = useState(false);
   const [url, setUrl] = useState('');
-  const [preview, setPreview] = useState<PreviewDto>();
+  const [standardPreview, setPreview] = useState<PreviewDto>();
+  const artist = useArtistPreview(api);
+  const preview = artist.preview ?? standardPreview;
+  const isArtist = preview?.kind === 'artist';
+  const [tablePage, setTablePage] = useState(0);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [urlError, setUrlError] = useState('');
   const [quality, setQuality] = useState<QualityPreference>();
@@ -183,6 +194,8 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
     }
   }
   async function analyze() {
+    artist.clear();
+    setTablePage(0);
     const revision = ++request.current;
     setPreviewBusy(true);
     setPreview(undefined);
@@ -194,6 +207,10 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
       if (revision !== request.current) return;
       if (resolved.kind === 'error') {
         setUrlError(resolved.error.message);
+        return;
+      }
+      if (resolved.data.kind === 'artist') {
+        await artist.start(resolved.data);
         return;
       }
       const result = await api.preview({ source: resolved.data });
@@ -250,6 +267,8 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
     }
   }
   function changeUrl(value: string) {
+    artist.clear();
+    setTablePage(0);
     request.current++;
     setUrl(value);
     setPreview(undefined);
@@ -265,14 +284,48 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
       if (result.data) setDirectory(result.data);
     } else setNotice({ severity: 'error', message: result.error.message });
   }
-  const selectable = (preview?.tracks.length ?? 0) > 1;
+  useEffect(() => {
+    if (!isArtist) return;
+    setQuality(
+      artist.ready
+        ? (preview?.qualities?.find(
+            (item) =>
+              item.preference === settings?.quality && item.available > 0,
+          )?.preference ??
+            preview?.qualities?.find((item) => item.available > 0)?.preference)
+        : undefined,
+    );
+    setVariant(undefined);
+    setQualityOpen(false);
+  }, [isArtist, artist.ready, preview?.qualities, settings?.quality]);
+  useEffect(() => {
+    if (page !== 'home' && !creating) {
+      request.current++;
+      setPreviewBusy(false);
+      artist.clear();
+    }
+  }, [page, creating, artist.clear]);
+  useEffect(() => {
+    request.current++;
+    setPreviewBusy(false);
+    artist.clear();
+  }, [account?.id, artist.clear]);
+  const selectable = isArtist || (preview?.tracks.length ?? 0) > 1;
+  const selectedCount = isArtist ? artist.selected.size : selected.size;
   const available =
     preview?.tracks.flatMap((item, index) =>
-      downloadable(item) ? [index] : [],
+      (isArtist ? item.availability === 'available' : downloadable(item))
+        ? [index]
+        : [],
     ) ?? [];
   // Частичный выбор передаётся явно; полный список загружается как раньше.
-  const partial = selectable && selected.size < (preview?.tracks.length ?? 0);
-  const durations = [...selected].map(
+  const partial = selectable && selectedCount < (preview?.tracks.length ?? 0);
+  const selectedIndexes = isArtist
+    ? (preview?.tracks.flatMap((track, index) =>
+        artist.selected.has(String(track.id)) ? [index] : [],
+      ) ?? [])
+    : [...selected];
+  const durations = selectedIndexes.map(
     (index) => metadata(preview?.tracks[index] ?? {}).durationMs,
   );
   const selectedDuration = !selectable
@@ -281,13 +334,21 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
       ? durations.reduce<number>((sum, value) => sum + Number(value), 0)
       : undefined;
   function toggle(index: number) {
+    if (isArtist) {
+      const id = String(preview?.tracks[index]?.id);
+      const next = new Set(artist.selected);
+      if (!next.delete(id)) next.add(id);
+      artist.setSelected(next);
+      return;
+    }
     const next = new Set(selected);
     if (!next.delete(index)) next.add(index);
     setSelected(next);
   }
   async function start() {
     if (!preview || !quality || !directory || creating) return;
-    if (selectable && selected.size === 0) return;
+    if ((selectable && selectedCount === 0) || (isArtist && !artist.ready))
+      return;
     setCreating(true);
     setPage('downloads');
     try {
@@ -295,7 +356,13 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
         source: preview.source,
         quality,
         ...(variant ? { variantSelection: variant } : {}),
-        ...(partial
+        ...(isArtist && artist.preview
+          ? {
+              artistPreviewId: artist.preview.previewId,
+              artistTrackIds: [...artist.selected],
+            }
+          : {}),
+        ...(partial && !isArtist
           ? {
               trackPositions: [...selected]
                 .sort((left, right) => left - right)
@@ -590,8 +657,8 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                       Вставьте ссылку на Яндекс Музыку
                     </Typography>
                     <Typography color="text.secondary" sx={{ mt: 1 }}>
-                      Скачивайте отдельные треки, альбомы и плейлисты с
-                      сохранением метаданных и обложек
+                      Скачивайте отдельные треки, альбомы, плейлисты и каталоги
+                      исполнителей с сохранением метаданных и обложек
                     </Typography>
                   </Paper>
                 )}
@@ -602,9 +669,10 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                   >
                     <Typography variant="h3">Примеры ссылок</Typography>
                     {[
-                      'https://music.yandex.ru/album/123456',
-                      'https://music.yandex.ru/track/987654',
+                      'https://music.yandex.ru/artist/25060741',
+                      'https://music.yandex.ru/album/41245325',
                       'https://music.yandex.ru/album/39388850/track/145543620',
+                      'https://music.yandex.ru/track/149480704',
                       'https://music.yandex.ru/users/username/playlists/123456',
                     ].map((example) => (
                       <Button
@@ -620,6 +688,7 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                     ))}
                   </Stack>
                 )}
+                {artist.error && <Alert severity="error">{artist.error}</Alert>}
                 {preview && (
                   <Paper variant="outlined" sx={{ p: 3 }}>
                     <Stack spacing={3}>
@@ -681,6 +750,45 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                           </Typography>
                         </Box>
                       </Stack>
+                      {artist.preview && (
+                        <Stack spacing={1}>
+                          <Typography role="status">
+                            Загружено {artist.preview.loaded} из{' '}
+                            {artist.preview.total}
+                          </Typography>
+                          {!artist.preview.complete && !artist.error && (
+                            <LinearProgress aria-label="Получение каталога исполнителя" />
+                          )}
+                          {artist.preview.complete &&
+                            artist.preview.total === 0 && (
+                              <Alert severity="info">
+                                Каталог исполнителя пуст.
+                              </Alert>
+                            )}
+                          {artist.checking && (
+                            <>
+                              <Typography role="status">
+                                Проверено качество: {artist.progress} из{' '}
+                                {artist.selected.size}
+                              </Typography>
+                              <LinearProgress aria-label="Проверка качества" />
+                            </>
+                          )}
+                          {Object.entries(artist.errors).map(
+                            ([id, message]) => (
+                              <Alert key={id} severity="error">
+                                {id === 'request' ? '' : `${id}: `}
+                                {message}
+                              </Alert>
+                            ),
+                          )}
+                          {Object.keys(artist.errors).length > 0 && (
+                            <Button onClick={artist.retry}>
+                              Повторить проверку качества
+                            </Button>
+                          )}
+                        </Stack>
+                      )}
                       <Box
                         component="table"
                         sx={{
@@ -711,21 +819,38 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                                 <Checkbox
                                   checked={
                                     available.length > 0 &&
-                                    selected.size === available.length
+                                    selectedCount === available.length
                                   }
                                   indeterminate={
-                                    selected.size > 0 &&
-                                    selected.size < available.length
+                                    selectedCount > 0 &&
+                                    selectedCount < available.length
                                   }
-                                  disabled={available.length === 0}
+                                  disabled={
+                                    available.length === 0 ||
+                                    (isArtist &&
+                                      (!artist.preview?.complete ||
+                                        !!artist.error))
+                                  }
                                   onChange={() =>
-                                    setSelected(
-                                      new Set(
-                                        selected.size === available.length
-                                          ? []
-                                          : available,
-                                      ),
-                                    )
+                                    isArtist
+                                      ? artist.setSelected(
+                                          new Set(
+                                            selectedCount === available.length
+                                              ? []
+                                              : available.map((index) =>
+                                                  String(
+                                                    preview.tracks[index]!.id,
+                                                  ),
+                                                ),
+                                          ),
+                                        )
+                                      : setSelected(
+                                          new Set(
+                                            selectedCount === available.length
+                                              ? []
+                                              : available,
+                                          ),
+                                        )
                                   }
                                   slotProps={{
                                     input: {
@@ -746,98 +871,134 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                           </tr>
                         </thead>
                         <tbody>
-                          {preview.tracks.map((item, index) => {
-                            const track = metadata(item);
-                            const duration =
-                              typeof track.durationMs === 'number'
-                                ? Math.floor(track.durationMs / 1000)
-                                : undefined;
-                            const enabled = selectable && downloadable(item);
-                            const title = String(
-                              track.title ?? 'Название не указано',
-                            );
-                            return (
-                              <Box
-                                component="tr"
-                                key={index}
-                                onClick={
-                                  enabled ? () => toggle(index) : undefined
-                                }
-                                sx={{
-                                  cursor: enabled ? 'pointer' : undefined,
-                                  '&:hover': enabled
-                                    ? { bgcolor: 'action.hover' }
-                                    : undefined,
-                                }}
-                              >
-                                {selectable && (
+                          {preview.tracks
+                            .map((item, index) => ({ item, index }))
+                            .slice(
+                              isArtist ? tablePage * 50 : 0,
+                              isArtist ? (tablePage + 1) * 50 : undefined,
+                            )
+                            .map(({ item, index }) => {
+                              const track = metadata(item);
+                              const duration =
+                                typeof track.durationMs === 'number'
+                                  ? Math.floor(track.durationMs / 1000)
+                                  : undefined;
+                              const enabled =
+                                selectable &&
+                                (isArtist
+                                  ? artist.preview?.complete &&
+                                    !artist.error &&
+                                    track.availability === 'available'
+                                  : downloadable(item));
+                              const title = String(
+                                track.title ?? 'Название не указано',
+                              );
+                              return (
+                                <Box
+                                  component="tr"
+                                  key={index}
+                                  onClick={
+                                    enabled ? () => toggle(index) : undefined
+                                  }
+                                  sx={{
+                                    cursor: enabled ? 'pointer' : undefined,
+                                    '&:hover': enabled
+                                      ? { bgcolor: 'action.hover' }
+                                      : undefined,
+                                  }}
+                                >
+                                  {selectable && (
+                                    <td>
+                                      <Checkbox
+                                        checked={
+                                          isArtist
+                                            ? artist.selected.has(
+                                                String(track.id),
+                                              )
+                                            : selected.has(index)
+                                        }
+                                        disabled={!enabled}
+                                        onClick={(event) =>
+                                          event.stopPropagation()
+                                        }
+                                        onChange={() => toggle(index)}
+                                        slotProps={{
+                                          input: { 'aria-label': title },
+                                        }}
+                                      />
+                                    </td>
+                                  )}
                                   <td>
-                                    <Checkbox
-                                      checked={selected.has(index)}
-                                      disabled={!enabled}
-                                      onClick={(event) =>
-                                        event.stopPropagation()
-                                      }
-                                      onChange={() => toggle(index)}
-                                      slotProps={{
-                                        input: { 'aria-label': title },
-                                      }}
-                                    />
+                                    {typeof item.position === 'number'
+                                      ? item.position
+                                      : index + 1}
                                   </td>
-                                )}
-                                <td>
-                                  {typeof item.position === 'number'
-                                    ? item.position
-                                    : index + 1}
-                                </td>
-                                <td>
-                                  {/* Обложка отдельно от текста: перенос названия не уходит под неё. */}
-                                  <Stack
-                                    direction="row"
-                                    spacing={1}
-                                    sx={{ alignItems: 'center' }}
-                                  >
-                                    <Avatar
-                                      variant="rounded"
-                                      src={artworkUrl(
-                                        (item.artwork ??
-                                          track.artwork) as unknown as
-                                          ArtworkDto | undefined,
-                                      )}
-                                      sx={{
-                                        width: 32,
-                                        height: 32,
-                                        flexShrink: 0,
-                                      }}
+                                  <td>
+                                    {/* Обложка отдельно от текста: перенос названия не уходит под неё. */}
+                                    <Stack
+                                      direction="row"
+                                      spacing={1}
+                                      sx={{ alignItems: 'center' }}
                                     >
-                                      <MusicNoteRounded fontSize="small" />
-                                    </Avatar>
-                                    <Box>
-                                      {title}
-                                      {track.availability !== 'available' && (
-                                        <Typography
-                                          variant="caption"
-                                          sx={{ display: 'block' }}
-                                        >
-                                          {track.availability === 'unknown'
-                                            ? 'Доступность неизвестна'
-                                            : 'Недоступен'}
-                                        </Typography>
-                                      )}
-                                    </Box>
-                                  </Stack>
-                                </td>
-                                <td>{artists(track) || 'Не указан'}</td>
-                                <td>
-                                  {duration === undefined
-                                    ? '—'
-                                    : `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`}
-                                </td>
-                              </Box>
-                            );
-                          })}
+                                      <Avatar
+                                        variant="rounded"
+                                        src={artworkUrl(
+                                          (item.artwork ??
+                                            track.artwork) as unknown as
+                                            ArtworkDto | undefined,
+                                        )}
+                                        sx={{
+                                          width: 32,
+                                          height: 32,
+                                          flexShrink: 0,
+                                        }}
+                                      >
+                                        <MusicNoteRounded fontSize="small" />
+                                      </Avatar>
+                                      <Box>
+                                        {title}
+                                        {track.availability !== 'available' && (
+                                          <Typography
+                                            variant="caption"
+                                            sx={{ display: 'block' }}
+                                          >
+                                            {track.availability === 'unknown'
+                                              ? 'Доступность неизвестна'
+                                              : 'Недоступен'}
+                                          </Typography>
+                                        )}
+                                      </Box>
+                                    </Stack>
+                                  </td>
+                                  <td>{artists(track) || 'Не указан'}</td>
+                                  <td>
+                                    {duration === undefined
+                                      ? '—'
+                                      : `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`}
+                                  </td>
+                                </Box>
+                              );
+                            })}
                         </tbody>
                       </Box>
+                      {isArtist && (
+                        <TablePagination
+                          component="div"
+                          count={preview.tracks.length}
+                          page={tablePage}
+                          rowsPerPage={50}
+                          rowsPerPageOptions={[50]}
+                          onPageChange={(_event, value) => setTablePage(value)}
+                          labelDisplayedRows={({ from, to, count }) =>
+                            `${from}–${to} из ${count}`
+                          }
+                          getItemAriaLabel={(type) =>
+                            type === 'next'
+                              ? 'Следующая страница треков'
+                              : 'Предыдущая страница треков'
+                          }
+                        />
+                      )}
                       {/* Панель запуска остаётся у нижнего края окна, пока виден список. */}
                       <Stack
                         spacing={1.5}
@@ -859,7 +1020,7 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                         <Typography noWrap sx={{ fontWeight: 600 }}>
                           {preview.title || 'Название не указано'}
                           {selectable &&
-                            ` · Выбрано ${selected.size} из ${preview.tracks.length}`}
+                            ` · Выбрано ${selectedCount} из ${preview.tracks.length}`}
                           {selectedDuration !== undefined &&
                             ` · ${hoursMinutes(selectedDuration)}`}
                         </Typography>
@@ -880,6 +1041,7 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                               setQualityOpen(true);
                             }}
                             disabled={
+                              (isArtist && !artist.ready) ||
                               !preview.qualities?.some(
                                 (item) => item.available > 0,
                               )
@@ -908,12 +1070,13 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                               !directory ||
                               creating ||
                               !downloads.connected ||
-                              (selectable && selected.size === 0)
+                              (selectable && selectedCount === 0) ||
+                              (isArtist && !artist.ready)
                             }
                             onClick={() => void start()}
                           >
                             {partial
-                              ? `Добавить ${tracksQuantity(selected.size)}`
+                              ? `Добавить ${tracksQuantity(selectedCount)}`
                               : 'Добавить в загрузки'}
                           </Button>
                         </Stack>
@@ -922,7 +1085,7 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                             ? `Папка: ${directory.displayPath}`
                             : 'Папка не выбрана'}
                           {quality &&
-                            ` · Покрытие качества${partial ? ' по всему списку' : ''}: ${variant ? preview.variants?.find((item) => JSON.stringify(item.selection) === JSON.stringify(variant))?.available : preview.qualities?.find((item) => item.preference === quality)?.available} / ${preview.tracks.length}`}
+                            ` · Покрытие качества${partial && !isArtist ? ' по всему списку' : ''}: ${variant ? preview.variants?.find((item) => JSON.stringify(item.selection) === JSON.stringify(variant))?.available : preview.qualities?.find((item) => item.preference === quality)?.available} / ${isArtist ? selectedCount : preview.tracks.length}`}
                         </Typography>
                       </Stack>
                     </Stack>

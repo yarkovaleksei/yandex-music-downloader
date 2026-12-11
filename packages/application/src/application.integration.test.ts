@@ -558,6 +558,12 @@ function downloads(onOpen?: () => void): MusicProvider {
       title: `Трек ${id}`,
       artists: [],
     }),
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: async () => ({
       id: 'album',
       title: 'Альбом',
@@ -772,6 +778,16 @@ describe('ApplicationApi: интеграция публичного фасада
         concurrency: 1,
         providerOverride: {
           ...downloads(),
+          getArtist: async () => {
+            throw new Error(
+              'В этом сценарии профиль исполнителя не запрашивается.',
+            );
+          },
+          getArtistTracksPage: async () => {
+            throw new Error(
+              'В этом сценарии каталог исполнителя не запрашивается.',
+            );
+          },
           getAlbum: async () => ({
             id: 'album',
             title: 'Альбом',

@@ -1,3 +1,4 @@
+import { publicYandexMusicUrl } from './resolve-yandex-music-url.js';
 import {
   UnsupportedUrlError,
   type MusicProvider,
@@ -136,7 +137,7 @@ describe('resolveYandexMusicUrl', () => {
     'https://music.yandex.ru@evil.test/track/42',
     'ftp://music.yandex.ru/track/42',
     'https://music.yandex.ru:444/track/42',
-    'https://music.yandex.ru/artist/42',
+
     'https://music.yandex.ru/track/',
     'https://music.yandex.ru/track/abc',
     'https://music.yandex.ru/track/42/extra',
@@ -170,4 +171,21 @@ describe('resolveYandexMusicUrl', () => {
       ).not.toContain(syntheticQueryCanary);
     }
   });
+});
+
+it('artist нормализует числовой ID, host и параметры; public URL сохраняет kind', async () => {
+  const reference = await resolveUrl(
+    'https://MUSIC.YANDEX.RU/artist/00025060741/?from=test#tracks',
+  );
+  expect(reference).toEqual({
+    provider: 'yandex-music',
+    kind: 'artist',
+    id: '25060741',
+  });
+  expect(publicYandexMusicUrl(reference)).toBe(
+    'https://music.yandex.ru/artist/25060741',
+  );
+  await expect(
+    resolveUrl('https://music.yandex.ru/artist/abc'),
+  ).rejects.toBeDefined();
 });

@@ -34,6 +34,12 @@ function controlled() {
       title: 'Тест',
       artists: [],
     })),
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: vi.fn(),
     getPlaylist: vi.fn(),
     getAudioVariants: vi.fn(async () => [variant]),

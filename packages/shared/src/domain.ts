@@ -1,7 +1,7 @@
 /** Идентификатор конкретного источника; его значение сохраняется вместе с media reference. */
 export type ProviderId = string;
 
-export type MediaKind = 'track' | 'album' | 'playlist';
+export type MediaKind = 'track' | 'album' | 'playlist' | 'artist';
 
 export interface Artist {
   readonly id: string;
@@ -12,6 +12,14 @@ export interface Artist {
 /** Непрозрачная ссылка на artwork: клиент не получает CDN URL и параметры доступа. */
 export interface ArtworkRef {
   readonly key: string;
+}
+
+/** Одна живая страница каталога; общий список собирается без скрытой обрезки. */
+export interface ArtistTracksPage {
+  readonly tracks: readonly Track[];
+  readonly page: number;
+  readonly pageSize: number;
+  readonly total: number;
 }
 
 export interface AlbumReference {
@@ -120,6 +128,10 @@ export interface DownloadRequest {
   readonly variantSelection?: VariantSelection;
   /** Позиции preview (с 1, в порядке списка); без поля загружаются все треки. */
   readonly trackPositions?: readonly number[];
+  /** Временный handle доверенного desktop preview; в состоянии не сохраняется. */
+  readonly artistPreviewId?: string;
+  /** Явный выбор исполнителя; порядок определяет доверенный каталог. */
+  readonly artistTrackIds?: readonly string[];
   /** Явно заменяет существующий файл; по умолчанию core сохраняет skip policy. */
   readonly overwrite?: boolean;
 }

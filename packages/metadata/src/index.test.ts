@@ -232,3 +232,25 @@ it.each([
     ).rejects.toMatchObject({ code: 'ENOENT' });
   },
 );
+
+it('artist сохраняет альбомные теги и встроенную картинку без общего cover.jpg', async () => {
+  const paths = await prepare('sample.mp3');
+  await createMetadataWriter().write({
+    partPath: paths.part,
+    resultPath: paths.result,
+    container: 'mp3',
+    tags: tags(),
+    artwork: { bytes: cover, mimeType: 'image/png' },
+    sourceKind: 'artist',
+    embedArtwork: true,
+    saveCoverFile: true,
+  });
+  const parsed = (await parseBuffer(await readFile(paths.part))).common;
+  expect(parsed.album).toBe('Исходный альбом');
+  expect(parsed.track.no).toBe(3);
+  expect(parsed.disk.no).toBe(2);
+  expect(hash(parsed.picture![0]!.data)).toBe(hash(cover));
+  await expect(
+    readFile(path.join(path.dirname(paths.result), 'cover.jpg')),
+  ).rejects.toMatchObject({ code: 'ENOENT' });
+});

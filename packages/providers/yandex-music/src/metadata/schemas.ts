@@ -3,7 +3,7 @@ import { z } from 'zod';
 const id = z.union([z.string().min(1), z.number().int().nonnegative()]);
 const title = z.string().min(1);
 const integer = z.number().int().nonnegative();
-const artist = z.object({
+export const rawArtistSchema = z.object({
   id,
   name: title,
   cover: z.object({ uri: z.string().optional() }).optional(),
@@ -27,7 +27,7 @@ export const rawTrackSchema = z
     id,
     available: z.boolean().optional(),
     title: title.optional(),
-    artists: z.array(artist).optional(),
+    artists: z.array(rawArtistSchema).optional(),
     albums: z.array(albumReference).optional(),
     genre: z.string().optional(),
     durationMs: z.number().finite().nonnegative().optional(),
@@ -47,7 +47,7 @@ export const rawAlbumSchema = z.object({
   description: z.string().optional(),
   id,
   title,
-  artists: z.array(artist),
+  artists: z.array(rawArtistSchema),
   genre: z.string().optional(),
   year: integer.optional(),
   coverUri: z.string().optional(),
@@ -148,4 +148,14 @@ export const playlistProjectionSchema = z.object({
       track: trackProjectionSchema,
     }),
   ),
+});
+
+/** Pager и сырые записи обязательны до применения defaults SDK. */
+export const rawArtistTracksSchema = z.object({
+  tracks: z.array(rawTrackSchema),
+  pager: z.object({
+    page: integer,
+    perPage: z.number().int().positive(),
+    total: integer,
+  }),
 });

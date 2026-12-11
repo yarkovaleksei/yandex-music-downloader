@@ -8,6 +8,7 @@ import type {
 } from '@music-downloader/shared';
 
 type CachePayload =
+  | { readonly kind: 'artist'; readonly value: Artist }
   | { readonly kind: 'track'; readonly value: Track }
   | { readonly kind: 'album'; readonly value: Album }
   | { readonly kind: 'playlist'; readonly value: Playlist }
@@ -154,7 +155,7 @@ function isArtwork(value: unknown): boolean {
   return isRecord(value) && typeof value.key === 'string';
 }
 
-function isArtist(value: unknown): boolean {
+function isArtist(value: unknown): value is Artist {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
@@ -291,4 +292,15 @@ export function decodeArtwork(value: string): ArtworkData | undefined {
     mimeType: parsed.value.mimeType,
     bytes: new Uint8Array(Buffer.from(parsed.value.base64, 'base64')),
   };
+}
+
+/** В кэш попадает профиль, но не страницы живого каталога. */
+export function encodeArtist(value: Artist): string | undefined {
+  return payload({ kind: 'artist', value: artist(value) });
+}
+export function decodeArtist(value: string): Artist | undefined {
+  const parsed = parse(value, 'artist');
+  return parsed?.kind === 'artist' && isArtist(parsed.value)
+    ? artist(parsed.value)
+    : undefined;
 }

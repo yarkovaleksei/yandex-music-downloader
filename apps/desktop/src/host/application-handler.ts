@@ -33,6 +33,29 @@ export async function executeApplication(
       case 'resolve':
         result = await api.resolve(parseInput(method, payload).url);
         break;
+      case 'startArtistPreview':
+        result = await desktop.startArtistPreview(
+          parseInput(method, payload).source,
+        );
+        break;
+      case 'loadArtistPreviewPage':
+        result = await desktop.loadArtistPreviewPage(
+          parseInput(method, payload).previewId,
+        );
+        break;
+      case 'artistPreviewQualities': {
+        const input = parseInput(method, payload);
+        result = await desktop.artistPreviewQualities(
+          input.previewId,
+          input.trackIds,
+        );
+        break;
+      }
+      case 'closeArtistPreview':
+        result = await desktop.closeArtistPreview(
+          parseInput(method, payload).previewId,
+        );
+        break;
       case 'preview':
         result = await api.preview(parseInput(method, payload).source);
         break;

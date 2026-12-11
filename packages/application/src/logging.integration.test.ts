@@ -132,6 +132,12 @@ function failingProvider(): MusicProvider {
       title: 'Тест',
       artists: [],
     }),
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: async () => ({ id: '1', title: 'Тест', artists: [], tracks: [] }),
     getPlaylist: async () => ({ id: '1', title: 'Тест', tracks: [] }),
     getAudioVariants: async () => [],

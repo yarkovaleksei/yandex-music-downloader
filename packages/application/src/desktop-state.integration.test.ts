@@ -64,6 +64,12 @@ function provider() {
       id: 'collection',
     }),
     getTrack,
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: async () => ({
       id: 'collection',
       title: 'Альбом',
@@ -945,4 +951,137 @@ it('desktop журнал: файл получает создание, итог �
     tracks: { completed: 3, failed: 1 },
   });
   expect(await readFile(logFile, 'utf8')).not.toContain('fixture-secret');
+});
+
+it.each([1, 21, 41])(
+  'artist: %i записей → точный выбор → restart/resume/replay без нового каталога',
+  async (count) => {
+    const directory = await root();
+    const stateDir = path.join(directory, 'state');
+    const output = path.join(directory, 'music');
+    const source = { provider: 'mock', kind: 'artist' as const, id: '8' };
+    const value = provider().value;
+    value.getArtist = vi.fn(async () => ({ id: '8', name: 'Автор' }));
+    const catalog = Array.from({ length: count }, (_, index) =>
+      String(index + 1),
+    );
+    value.getArtistTracksPage = vi.fn(async (_id, page, pageSize) => ({
+      page,
+      pageSize,
+      total: catalog.length,
+      tracks: await Promise.all(
+        catalog
+          .slice(page * pageSize, (page + 1) * pageSize)
+          .map((id) => value.getTrack(id)),
+      ),
+    }));
+    const create = () => {
+      const api = createApplication({
+        stateDir,
+        clientProfile: 'desktop',
+        providerOverride: value,
+        cache: { ttlMs: 0 },
+      });
+      apps.push(api);
+      return api;
+    };
+    const api = create();
+    const first = await api.startArtistPreview(source);
+    if (first.kind !== 'result') throw new Error('Нет preview');
+    let page = first.data;
+    while (!page.complete) {
+      const result = await api.loadArtistPreviewPage(first.data.previewId);
+      if (result.kind !== 'result') throw new Error('Нет страницы');
+      page = result.data;
+    }
+    const ids = count === 1 ? ['1'] : count === 21 ? ['21'] : ['41', '2'];
+    const expected = count === 1 ? ['1'] : count === 21 ? ['21'] : ['2', '41'];
+    const created = await api.createDownload({
+      source,
+      quality: 'best',
+      destination: output,
+      artistPreviewId: first.data.previewId,
+      artistTrackIds: ids,
+    });
+    if (created.kind !== 'result') throw new Error('Нет задания');
+    await completed(api, created.data.jobId);
+    const reader = new SqliteManifestStore({ stateDir });
+    const plan = (await reader.read(created.data.jobId))!.plan;
+    expect(plan.tracks.map((track) => track.track.id)).toEqual(expected);
+    const saved = new SqliteDesktopStateStore({ stateDir });
+    expect(saved.snapshot(created.data.jobId)).toMatchObject({
+      artistTrackIds: expected,
+    });
+    expect(saved.snapshot(created.data.jobId)).not.toHaveProperty(
+      'artistPreviewId',
+    );
+    saved.close();
+    const paths = (await reader.read(created.data.jobId))!.tracks.map(
+      (track) => track.resultPath!,
+    );
+    expect(
+      paths.every((file) => path.dirname(file) === path.join(output, 'Автор')),
+    ).toBe(true);
+    expect(
+      (await readdir(path.join(output, 'Автор'))).some((name) =>
+        /cover\.jpg|\.m3u8$/.test(name),
+      ),
+    ).toBe(false);
+    await reader.close();
+    await api.shutdown();
+    apps.splice(apps.indexOf(api), 1);
+    catalog.reverse();
+    catalog.push('new-song');
+    vi.mocked(value.getArtistTracksPage).mockRejectedValue(
+      new Error('Каталог после restart не читается.'),
+    );
+    const restarted = create();
+    expect((await restarted.resume(created.data.jobId)).kind).toBe('result');
+    const replay = await restarted.replay(created.data.jobId);
+    if (replay.kind !== 'result') throw new Error('Нет replay');
+    await completed(restarted, replay.data.jobId);
+    const check = new SqliteManifestStore({ stateDir });
+    expect((await check.read(replay.data.jobId))?.plan).toEqual(plan);
+    await check.close();
+    expect(value.getArtistTracksPage).toHaveBeenCalledTimes(
+      Math.ceil(count / 20),
+    );
+  },
+);
+
+it('CLI artist без desktop handle собирает все страницы и сохраняет явные ID', async () => {
+  const directory = await root();
+  const value = provider().value;
+  value.getArtist = async () => ({ id: '8', name: 'Автор' });
+  const pages = vi.fn(async (_id: string, page: number, pageSize: number) => ({
+    page,
+    pageSize,
+    total: 21,
+    tracks: await Promise.all(
+      Array.from({ length: page === 0 ? 20 : 1 }, (_, index) =>
+        value.getTrack(String(page * pageSize + index + 1)),
+      ),
+    ),
+  }));
+  value.getArtistTracksPage = pages;
+  const api = createApplication({
+    stateDir: directory,
+    clientProfile: 'cli',
+    providerOverride: value,
+    cache: { ttlMs: 0 },
+  });
+  apps.push(api);
+  const result = await api.createDownload({
+    source: { provider: 'mock', kind: 'artist', id: '8' },
+    quality: 'best',
+    destination: path.join(directory, 'music'),
+  });
+  if (result.kind !== 'result') throw new Error('Нет CLI-задания');
+  await completed(api, result.data.jobId);
+  expect(pages.mock.calls.map((call) => call[1])).toEqual([0, 1]);
+  const store = new SqliteDesktopStateStore({ stateDir: directory });
+  expect(store.snapshot(result.data.jobId)?.artistTrackIds).toEqual(
+    Array.from({ length: 21 }, (_, index) => String(index + 1)),
+  );
+  store.close();
 });

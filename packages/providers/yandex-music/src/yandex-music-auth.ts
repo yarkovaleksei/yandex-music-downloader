@@ -9,6 +9,8 @@ import {
   QualityUnavailableError,
   TrackUnavailableError,
   type Account,
+  type Artist,
+  type ArtistTracksPage,
   type Album,
   type ArtworkData,
   type ArtworkRef,
@@ -35,11 +37,14 @@ import {
   type AuthCredentials,
 } from './auth-schemas.js';
 import { resolveYandexMusicUrl } from './url/resolve-yandex-music-url.js';
+import { artworkReference } from './metadata/artwork.js';
 import { fetchPublicArtwork } from './metadata/artwork.js';
 import { metadataError } from './metadata/errors.js';
 import { mapAlbum, mapPlaylist, mapTrack } from './metadata/mappers.js';
 import {
   rawAlbumSchema,
+  rawArtistSchema,
+  rawArtistTracksSchema,
   rawPlaylistSchema,
   rawTrackSchema,
 } from './metadata/schemas.js';
@@ -219,6 +224,65 @@ export class YandexMusicProviderAuth {
     if (mapped.availability === 'unavailable')
       throw new TrackUnavailableError();
     return mapped;
+  }
+
+  public async getArtist(id: string): Promise<Artist> {
+    if (!/^\d+$/.test(id)) throw new TrackUnavailableError();
+    const { raw, model } = await this.metadataRequest(
+      z.array(rawArtistSchema),
+      (client) => client.artists(id),
+    );
+    const artist = raw.find((item) => String(item.id) === id);
+    if (!artist || !model.some((item) => String(item.id) === id))
+      throw invalidProviderResponse();
+    return {
+      id,
+      name: artist.name,
+      ...(artist.cover?.uri
+        ? { artwork: artworkReference(artist.cover.uri) }
+        : {}),
+    };
+  }
+
+  public async getArtistTracksPage(
+    id: string,
+    page: number,
+    pageSize: number,
+  ): Promise<ArtistTracksPage> {
+    if (
+      !/^\d+$/.test(id) ||
+      !Number.isSafeInteger(page) ||
+      page < 0 ||
+      !Number.isSafeInteger(pageSize) ||
+      pageSize < 1
+    )
+      throw invalidProviderResponse();
+    const { raw, model } = await this.metadataRequest(
+      rawArtistTracksSchema,
+      (client) => client.artistsTracks(id, page, pageSize),
+    );
+    if (
+      !model ||
+      raw.pager.page !== page ||
+      raw.pager.perPage !== pageSize ||
+      raw.tracks.length !==
+        Math.max(0, Math.min(pageSize, raw.pager.total - page * pageSize)) ||
+      new Set(raw.tracks.map((item) => String(item.id))).size !==
+        raw.tracks.length ||
+      model.tracks?.length !== raw.tracks.length ||
+      !raw.tracks.every(
+        (item, index) => String(item.id) === String(model.tracks?.[index]?.id),
+      )
+    )
+      throw invalidProviderResponse();
+    return {
+      page,
+      pageSize,
+      total: raw.pager.total,
+      tracks: raw.tracks.map((track, index) =>
+        mapTrack(track, model.tracks?.[index]),
+      ),
+    };
   }
 
   public async getAlbum(id: string): Promise<Album> {

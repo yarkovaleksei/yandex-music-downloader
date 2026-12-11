@@ -21,6 +21,8 @@ xvfb-run -a node apps/desktop/e2e/run.mjs
 
 `install-deps` требует права установки системных пакетов. На Windows/macOS запускаются готовое приложение и заранее собранный на Linux E2E host из автономного набора с Electron нужной платформы. В гостевой ОС нет install/build команд, компиляции TypeScript, renderer или host; сеть и установленные Node.js/FFmpeg не нужны. Распакуйте архив на локальный диск и используйте launcher набора в обычной графической сессии.
 
+Дополнительный сценарий artist проверяет несколько страниц каталога, выбор двух песен на разных страницах UI, загрузку, историю и replay после restart при запрещённом чтении удалённого каталога. В обеих темах проверяются пять примеров, прогресс, полный список, пустой/ошибочный каталог и выбор. Снимки окна и `artist-result.json` сохраняются в каталоге артефактов.
+
 ## Границы изоляции
 
 `prepare.mjs` создаёт собственный временный каталог и копирует production `dist`. Renderer, preload, main, broker, HostSupervisor, MessagePort, utilityProcess, executeApplication, SQLite, file adapters, metadata writer и validation остаются настоящими. Точный production `src/host/index.ts` пересобирается с заменой только его импорта application factory: wrapper вызывает настоящую `createApplication` с исходными опциями, временным `stateDir` и offline provider. Wrapper не заменяет stores или processing; `packages/testing` не импортируется.

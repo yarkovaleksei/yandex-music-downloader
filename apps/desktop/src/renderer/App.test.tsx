@@ -103,7 +103,9 @@ function mockApi(kind: MediaReference['kind'] = 'playlist') {
         displayPath: '/synthetic/music',
       }),
     ),
-    createDownload: vi.fn(async () => result(snapshot)),
+    createDownload: vi.fn<DesktopApi['createDownload']>(async () =>
+      result(snapshot),
+    ),
     jobFolderAvailability: vi.fn(async () => result({ available: true })),
     historyArtwork: vi.fn(async () => result(null)),
     listJobs: vi.fn(async () => result([] as readonly JobSnapshot[])),
@@ -532,10 +534,10 @@ it.each(['VALIDATION_ERROR', 'OUTCOME_UNKNOWN'] as const)(
 it('REQ-058: примеры заполняют ссылку без запроса; очистка сбрасывает предпросмотр', async () => {
   const mock = mockApi();
   render(<App api={mock.api} />);
-  fireEvent.click(screen.getByRole('button', { name: /album\/123456/ }));
+  fireEvent.click(screen.getByRole('button', { name: /album\/41245325/ }));
   expect(
     (screen.getByLabelText('Ссылка на музыку') as HTMLInputElement).value,
-  ).toContain('album/123456');
+  ).toContain('album/41245325');
   expect(mock.mocks.resolve).not.toHaveBeenCalled();
   await analyze();
   fireEvent.click(screen.getByRole('button', { name: 'Очистить ссылку' }));
@@ -988,4 +990,164 @@ it('выбор всех треков отправляет запрос без п
     object,
   ];
   expect(request).not.toHaveProperty('trackPositions');
+});
+
+function artistApi(count = 61) {
+  const context = mockApi('artist');
+  const tracks = Array.from({ length: count }, (_, index) => ({
+    id: String(index + 1),
+    title: `Каталог ${index + 1}`,
+    availability: index === 2 ? 'unknown' : 'available',
+    artists: [{ id: '8', name: 'Автор' }],
+  }));
+  const portion = (page: number) => ({
+    source: { ...source, kind: 'artist' as const },
+    kind: 'artist' as const,
+    title: 'Синтетическая коллекция',
+    previewId: 'snapshot',
+    tracks: tracks.slice(page * 20, (page + 1) * 20),
+    loaded: Math.min((page + 1) * 20, count),
+    total: count,
+    complete: (page + 1) * 20 >= count,
+  });
+  let page = 0;
+  const artistMocks = {
+    startArtistPreview: vi.fn(async () => {
+      page = 0;
+      return result(portion(page));
+    }),
+    loadArtistPreviewPage: vi.fn(async () => result(portion(++page))),
+    artistPreviewQualities: vi.fn(
+      async ({ trackIds }: { trackIds: readonly string[] }) =>
+        result({
+          tracks: trackIds.map((id) => ({ id })),
+          qualities: [
+            {
+              preference: 'best' as const,
+              available: trackIds.length,
+              total: trackIds.length,
+            },
+          ],
+          variants: [],
+        }),
+    ),
+    closeArtistPreview: vi.fn(async () => result(null)),
+  };
+  Object.assign(context.api, artistMocks);
+  return { ...context, artistMocks, portion };
+}
+
+it('artist: все API-страницы, выбор ID на разных страницах UI, ноль песен и точный старт', async () => {
+  const { api, mocks, artistMocks } = artistApi();
+  render(<App api={api} />);
+  await analyze();
+  await screen.findByText('Загружено 61 из 61');
+  await waitFor(() =>
+    expect(screen.getByText('Качество: Лучшее доступное')).toBeTruthy(),
+  );
+  expect(artistMocks.loadArtistPreviewPage).toHaveBeenCalledTimes(3);
+  expect(mocks.preview).not.toHaveBeenCalled();
+  expect(
+    artistMocks.artistPreviewQualities.mock.calls.every(
+      ([input]) => input.trackIds.length <= 4 && !input.trackIds.includes('3'),
+    ),
+  ).toBe(true);
+  fireEvent.click(screen.getByLabelText('Выбрать все треки'));
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Добавить 0 треков',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true),
+  );
+  fireEvent.click(screen.getByLabelText('Каталог 2'));
+  fireEvent.click(screen.getByLabelText('Следующая страница треков'));
+  fireEvent.click(screen.getByLabelText('Каталог 61'));
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Качество: Лучшее доступное',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(screen.getByText('Выбрать папку'));
+  await waitFor(() =>
+    expect(
+      screen.getByText('Папка: /synthetic/music', { exact: false }),
+    ).toBeTruthy(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить 2 трека' }));
+  await waitFor(() => expect(mocks.createDownload).toHaveBeenCalledTimes(1));
+  expect(mocks.createDownload.mock.calls[0]?.[0]).toMatchObject({
+    artistPreviewId: 'snapshot',
+    artistTrackIds: ['2', '61'],
+  });
+  expect(mocks.createDownload.mock.calls[0]?.[0]).not.toHaveProperty(
+    'trackPositions',
+  );
+});
+
+it('artist отбрасывает позднюю страницу после очистки и не начинает следующую', async () => {
+  const { api, artistMocks, portion } = artistApi();
+  let finish!: (value: ApplicationResult<ReturnType<typeof portion>>) => void;
+  artistMocks.loadArtistPreviewPage.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(<App api={api} />);
+  await analyze();
+  await screen.findByText('Загружено 20 из 61');
+  fireEvent.click(screen.getByLabelText('Очистить ссылку'));
+  await act(async () => {
+    finish(result(portion(1)));
+  });
+  expect(screen.queryByText('Загружено 40 из 61')).toBeNull();
+  expect(artistMocks.loadArtistPreviewPage).toHaveBeenCalledTimes(1);
+  expect(artistMocks.closeArtistPreview).toHaveBeenCalledWith({
+    previewId: 'snapshot',
+  });
+});
+
+it('artist: ошибка качества требует повтора; пустой каталог запрещает загрузку', async () => {
+  const { api, artistMocks } = artistApi(1);
+  artistMocks.artistPreviewQualities.mockResolvedValueOnce(
+    result({
+      tracks: [{ id: '1', error: 'Ошибка проверки' }],
+      qualities: [],
+      variants: [],
+    }),
+  );
+  render(<App api={api} />);
+  await analyze();
+  await screen.findByText('1: Ошибка проверки');
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Добавить в загрузки',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByText('Повторить проверку качества'));
+  await waitFor(() =>
+    expect(screen.getByText('Качество: Лучшее доступное')).toBeTruthy(),
+  );
+  cleanup();
+  const empty = artistApi(0);
+  render(<App api={empty.api} />);
+  await analyze();
+  await screen.findByText('Каталог исполнителя пуст.');
+  expect(empty.artistMocks.artistPreviewQualities).not.toHaveBeenCalled();
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Добавить в загрузки',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
 });

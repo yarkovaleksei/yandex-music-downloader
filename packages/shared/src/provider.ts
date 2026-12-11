@@ -1,5 +1,7 @@
 import type {
   Album,
+  Artist,
+  ArtistTracksPage,
   ArtworkRef,
   AudioContainer,
   AudioVariant,
@@ -62,6 +64,12 @@ export interface MusicProvider {
   resolveUrl(url: string): Promise<MediaReference>;
   /** Публичная ссылка строится внутри provider, без signed URL. */
   publicUrl?(source: MediaReference): string | undefined;
+  getArtist(id: string): Promise<Artist>;
+  getArtistTracksPage(
+    id: string,
+    page: number,
+    pageSize: number,
+  ): Promise<ArtistTracksPage>;
   getTrack(id: string): Promise<Track>;
   getAlbum(id: string): Promise<Album>;
   getPlaylist(id: string): Promise<Playlist>;

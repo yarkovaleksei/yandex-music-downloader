@@ -79,7 +79,7 @@ describe('SQLite миграции', () => {
         { version: 3, up: () => {} },
       ]),
     ).toThrow();
-    expect(supportedSchemaVersion(sqliteMigrations)).toBe(3);
+    expect(supportedSchemaVersion(sqliteMigrations)).toBe(4);
   });
 
   it('v1 fixture создаётся без резервной копии', async () => {
@@ -111,8 +111,8 @@ describe('SQLite миграции', () => {
       }
       expect(snapshot(stateDir)).toEqual(before);
       expect(versions(stateDir)).toEqual({
-        userVersion: 3,
-        applied: [1, 2, 3],
+        userVersion: 4,
+        applied: [1, 2, 3, 4],
       });
     } finally {
       await removeDirectory(stateDir);
@@ -239,9 +239,57 @@ describe('SQLite миграции', () => {
         { version: 1, applied_at: 'now' },
         { version: 2, applied_at: 'now' },
         { version: 3, applied_at: 'now' },
+        { version: 4, applied_at: 'now' },
       ]);
     } finally {
       first.close();
     }
   });
+});
+
+it('v3→v4 сохраняет старые данные и запрещает запись уже открытого старого процесса', async () => {
+  const stateDir = await temporaryStateDir('sqlite-artist-v4-');
+  const old = new SqliteManifestStore({
+    stateDir,
+    migrations: sqliteMigrations.slice(0, 3),
+  });
+  const current = new SqliteManifestStore({ stateDir });
+  try {
+    await old.create(manifestFixture('old'));
+    const lease = await old.acquire('old', { recover: async (value) => value });
+    const before = snapshot(stateDir);
+    expect((await current.read('old'))?.source.kind).toBe('track');
+    expect(versions(stateDir)).toEqual({
+      userVersion: 4,
+      applied: [1, 2, 3, 4],
+    });
+    expect(snapshot(stateDir)).toEqual(before);
+    await expect(lease.heartbeat()).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      reason: 'STATE_SCHEMA_UNSUPPORTED',
+    });
+    await expect(
+      old.sendControl('old', { command: 'pause' }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      reason: 'STATE_SCHEMA_UNSUPPORTED',
+    });
+    const reopenedOld = new SqliteManifestStore({
+      stateDir,
+      migrations: sqliteMigrations.slice(0, 3),
+    });
+    await expect(reopenedOld.list()).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      reason: 'STATE_SCHEMA_UNSUPPORTED',
+    });
+    await reopenedOld.close();
+    expect(snapshot(stateDir)).toEqual(before);
+    expect(
+      (await databaseFiles(stateDir)).some((name) => name.includes('.bak-v3-')),
+    ).toBe(true);
+  } finally {
+    await current.close();
+    await old.close();
+    await removeDirectory(stateDir);
+  }
 });

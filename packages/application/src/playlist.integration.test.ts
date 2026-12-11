@@ -34,6 +34,12 @@ function provider(
       if (item === undefined) throw new Error('Трек отсутствует в fixture.');
       return item.track;
     },
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: async () => {
       throw new Error('Альбом не используется в playlist fixture.');
     },

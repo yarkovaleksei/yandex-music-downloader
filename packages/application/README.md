@@ -77,6 +77,16 @@ Default download adapter использует текущую filesystem-клас
 `runtimeAdapters.processing` полностью заменяет эти hooks; при собственном
 adapter host отвечает за обработку и соответствующие события.
 
+## Каталог исполнителя
+
+`DesktopApplicationApi.startArtistPreview(source)` получает профиль и одну страницу по 20 треков. `loadArtistPreviewPage(previewId)` возвращает следующую порцию, `loaded`, `total`, `complete`; строки содержат только публичные metadata. Снимок принадлежит текущему аккаунту и source, хранится в application и закрывается через `closeArtistPreview(previewId)`, при новом resolve/start, авторизации, logout, shutdown или через 15 минут бездействия.
+
+`artistPreviewQualities(previewId, trackIds)` принимает до четырёх уникальных выбранных ID завершённого каталога, возвращает публичные счётчики покрытия и ошибки отдельных песен. Аудиопотоки не открываются, ключи вариантов и URL в DTO не передаются. Покрытие использует ту же политику форматов, что обычный `preview`.
+
+Desktop `createDownload` для artist требует `artistPreviewId` и непустой уникальный `artistTrackIds`; `trackPositions` запрещён. Metadata и порядок берутся из снимка. У других источников artist-поля запрещены, выбор позиций сохраняет обычную семантику. CLI `download` собирает все страницы без preview handle. Immutable plan и effective snapshot с ID сохраняются в SQLite v4, временный handle не сохраняется. Replay artist создаёт новое задание из сохранённого плана без нового обхода каталога.
+
+Папка исполнителя сохраняется при выборе одной песни; общий `cover.jpg` и `.m3u8` для artist не создаются. Портрет кэшируется в account/schema namespace, страницы каталога и варианты аудио всегда читаются живыми запросами.
+
 ## Локальный cache metadata
 
 `createApplication` по умолчанию хранит metadata и artwork в `stateDir/cache` пять минут. Ключ хешируется с provider, текущим account и `PROVIDER_SCHEMA_VERSION`; cache обходит запрос при отсутствии account и не используется provider override без явных `cache.providerId` и `cache.schemaVersion`.

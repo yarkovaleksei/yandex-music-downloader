@@ -1,3 +1,5 @@
+import { ValidationError } from '@music-downloader/shared';
+import { ArtistPreview } from './artist-preview.js';
 import { desktopDiagnostics } from '@music-downloader/shared';
 import type {
   DesktopApplicationApi,
@@ -48,6 +50,7 @@ function referenceDto(reference: MediaReference): MediaReference {
 
 /** Transport-neutral facade не раскрывает provider, store или runtime adapters. */
 export class ApplicationFacade implements DesktopApplicationApi {
+  private readonly artistPreview: ArtistPreview;
   private avatarGeneration = 0;
   public constructor(
     private readonly deps: {
@@ -66,10 +69,13 @@ export class ApplicationFacade implements DesktopApplicationApi {
       /** Закрывает только default store, созданный composition root. */
       closeStore?: () => Promise<void>;
     },
-  ) {}
+  ) {
+    this.artistPreview = new ArtistPreview(deps.provider);
+  }
 
   public authenticate() {
     this.avatarGeneration++;
+    this.artistPreview.clear();
     return command(
       'authenticate',
       this.deps.logger,
@@ -124,6 +130,7 @@ export class ApplicationFacade implements DesktopApplicationApi {
   }
   public logout() {
     this.avatarGeneration++;
+    this.artistPreview.clear();
     return command(
       'logout',
       this.deps.logger,
@@ -135,6 +142,7 @@ export class ApplicationFacade implements DesktopApplicationApi {
     );
   }
   public resolve(url: string) {
+    this.artistPreview.clear();
     return command(
       'resolve',
       this.deps.logger,
@@ -150,11 +158,72 @@ export class ApplicationFacade implements DesktopApplicationApi {
       this.deps.debug,
     );
   }
+  public startArtistPreview(source: MediaReference) {
+    return command(
+      'startArtistPreview',
+      this.deps.logger,
+      () => this.artistPreview.start(source),
+      this.deps.debug,
+    );
+  }
+  public loadArtistPreviewPage(previewId: string) {
+    return command(
+      'loadArtistPreviewPage',
+      this.deps.logger,
+      () => this.artistPreview.load(previewId),
+      this.deps.debug,
+    );
+  }
+  public artistPreviewQualities(
+    previewId: string,
+    trackIds: readonly string[],
+  ) {
+    return command(
+      'artistPreviewQualities',
+      this.deps.logger,
+      () => this.artistPreview.qualities(previewId, trackIds),
+      this.deps.debug,
+    );
+  }
+  public closeArtistPreview(previewId: string) {
+    return command(
+      'closeArtistPreview',
+      this.deps.logger,
+      async () => {
+        await this.artistPreview.close(previewId);
+        return null;
+      },
+      this.deps.debug,
+    );
+  }
   public createDownload(request: DownloadRequest) {
     return command(
       'createDownload',
       this.deps.logger,
-      () => {
+      async () => {
+        const artist = request.source.kind === 'artist';
+        if (
+          artist
+            ? request.trackPositions !== undefined
+            : request.artistPreviewId !== undefined ||
+              request.artistTrackIds !== undefined
+        )
+          throw new ValidationError();
+        const artistPlan =
+          artist && this.deps.desktop
+            ? await this.artistPreview.plan(
+                request.artistPreviewId ?? '',
+                request.source,
+                request.artistTrackIds ?? [],
+              )
+            : undefined;
+        if (
+          artist &&
+          !this.deps.desktop &&
+          (request.artistPreviewId !== undefined ||
+            request.artistTrackIds !== undefined)
+        )
+          throw new ValidationError();
         if (!this.deps.snapshotEnabled) return this.deps.jobs.create(request);
         // CLI сохраняет свои прежние значения, не читая desktop defaults (REQ-051).
         const settings = this.deps.desktop
@@ -169,7 +238,13 @@ export class ApplicationFacade implements DesktopApplicationApi {
 
           naming: settings?.naming ?? ('collection' as const),
         };
-        return this.deps.jobs.create(effective, effective);
+        return artistPlan
+          ? this.deps.jobs.createFromPlan(effective, artistPlan, {
+              ...effective,
+              artistPreviewId: undefined,
+              artistTrackIds: artistPlan.tracks.map((item) => item.track.id),
+            })
+          : this.deps.jobs.create(effective, effective);
       },
       this.deps.debug,
     );
@@ -358,6 +433,7 @@ export class ApplicationFacade implements DesktopApplicationApi {
     );
   }
   public shutdown() {
+    this.artistPreview.clear();
     return command(
       'shutdown',
       this.deps.logger,

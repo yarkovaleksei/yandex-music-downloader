@@ -68,6 +68,10 @@ function resolvePathname(pathname: string): MediaReference | undefined {
   if (albumTrack?.[2] !== undefined)
     return mediaReference('track', canonicalNumericId(albumTrack[2]));
 
+  const artist = /^\/artist\/(\d+)\/?$/.exec(pathname);
+  if (artist?.[1] !== undefined)
+    return mediaReference('artist', canonicalNumericId(artist[1]));
+
   const album = /^\/album\/(\d+)\/?$/.exec(pathname);
   if (album?.[1] !== undefined)
     return mediaReference('album', canonicalNumericId(album[1]));

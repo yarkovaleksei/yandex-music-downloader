@@ -221,7 +221,12 @@ function safeError(value: unknown): DomainErrorJson | undefined {
 function decodeSource(value: unknown): MediaReference {
   const item = record(value);
   const kind = string(item.kind);
-  if (kind !== 'track' && kind !== 'album' && kind !== 'playlist')
+  if (
+    kind !== 'track' &&
+    kind !== 'album' &&
+    kind !== 'playlist' &&
+    kind !== 'artist'
+  )
     throw new ValidationError();
   return { provider: string(item.provider), kind, id: string(item.id) };
 }

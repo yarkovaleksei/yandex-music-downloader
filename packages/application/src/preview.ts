@@ -1,3 +1,4 @@
+import { ValidationError } from '@music-downloader/shared';
 import {
   buildAlbumPlan,
   buildPlaylistPlan,
@@ -22,7 +23,7 @@ import type {
  * Preview — публичная граница: provider metadata может содержать внутренние
  * ссылки, поэтому в DTO попадает только стабильный набор полей.
  */
-function trackDto(track: Track): JsonObject {
+export function trackDto(track: Track): JsonObject {
   return {
     id: track.id,
     availability: track.availability,
@@ -72,6 +73,7 @@ export async function preview(
   let positions: readonly Track[];
   let tracks: readonly JsonObject[];
   let artwork: { readonly key: string } | undefined;
+  if (source.kind === 'artist') throw new ValidationError();
   if (source.kind === 'track') {
     const track = await provider.getTrack(source.id);
     title = track.title ?? '';
@@ -114,39 +116,7 @@ export async function preview(
         : Promise.resolve([]),
     ),
   );
-  const qualities = (['best', 'lossless', 'high', 'normal'] as const).map(
-    (preference) => ({
-      preference,
-      available: variants.filter(
-        (items) =>
-          resolveVariant(items, preference, {
-            supports: supportsDownloadVariant,
-          }).ok,
-      ).length,
-      total: positions.length,
-    }),
-  );
-  const selectors: VariantSelection[] = [];
-  for (const item of variants.flat().filter(supportsDownloadVariant)) {
-    if (!selectors.some((selection) => matchesVariant(item, selection)))
-      selectors.push({
-        codec: item.codec,
-        container: item.container,
-        lossless: item.lossless,
-        ...(item.bitrate === undefined ? {} : { bitrate: item.bitrate }),
-      });
-  }
-  const explicit = selectors.map((selection) => ({
-    selection,
-    available: variants.filter(
-      (items) =>
-        resolveVariant(items, 'best', {
-          supports: supportsDownloadVariant,
-          variantSelection: selection,
-        }).ok,
-    ).length,
-    total: positions.length,
-  }));
+  const { qualities, variants: explicit } = qualityCoverage(variants);
   // Один ресурс переиспользуется для главной обложки и миниатюр, включая повторы playlist.
   const images = new Map<string, Promise<ArtworkDto | undefined>>();
   const imageFor = (reference: ArtworkRef | undefined, size: number) => {
@@ -194,7 +164,7 @@ export async function preview(
   };
 }
 
-async function imageDto(
+export async function imageDto(
   provider: MusicProvider,
   reference: ArtworkRef | undefined,
   size: number,
@@ -229,4 +199,44 @@ export function supportsDownloadVariant(variant: AudioVariant): boolean {
       variant.container === 'm4a' &&
       variant.lossless)
   );
+}
+
+/** Общая политика поддерживаемых форматов и покрытия для обоих видов preview. */
+export function qualityCoverage(
+  variants: readonly (readonly AudioVariant[])[],
+): Pick<PreviewDto, 'qualities' | 'variants'> {
+  const qualities = (['best', 'lossless', 'high', 'normal'] as const).map(
+    (preference) => ({
+      preference,
+      available: variants.filter(
+        (items) =>
+          resolveVariant(items, preference, {
+            supports: supportsDownloadVariant,
+          }).ok,
+      ).length,
+      total: variants.length,
+    }),
+  );
+  const selectors: VariantSelection[] = [];
+  for (const item of variants.flat().filter(supportsDownloadVariant)) {
+    if (!selectors.some((selection) => matchesVariant(item, selection)))
+      selectors.push({
+        codec: item.codec,
+        container: item.container,
+        lossless: item.lossless,
+        ...(item.bitrate === undefined ? {} : { bitrate: item.bitrate }),
+      });
+  }
+  const explicit = selectors.map((selection) => ({
+    selection,
+    available: variants.filter(
+      (items) =>
+        resolveVariant(items, 'best', {
+          supports: supportsDownloadVariant,
+          variantSelection: selection,
+        }).ok,
+    ).length,
+    total: variants.length,
+  }));
+  return { qualities, variants: explicit };
 }

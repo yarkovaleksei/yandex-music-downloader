@@ -9,7 +9,7 @@
 | [REQ-003](REQ-003-auth-session.md) | [AUTH] Определение аккаунта и истёкший токен | high |
 | [REQ-004](REQ-004-provider-abstraction.md) | [PROVIDER] Абстракция MusicProvider | critical |
 | [REQ-005](REQ-005-provider-isolation.md) | [PROVIDER] Изоляция Yandex-specific кода | critical |
-| [REQ-006](REQ-006-provider-metadata.md) | [PROVIDER] Получение метаданных track, album, playlist | critical |
+| [REQ-006](REQ-006-provider-metadata.md) | [PROVIDER] Получение метаданных track, album, playlist, artist | critical |
 | [REQ-007](REQ-007-provider-schema.md) | [PROVIDER] Runtime-валидация ответов и версия совместимости | high |
 | [REQ-008](REQ-008-provider-contract-tests.md) | [PROVIDER] Отдельный набор contract-тестов реального API | high |
 | [REQ-009](REQ-009-url-resolver.md) | [URL] Распознавание и нормализация URL | critical |
@@ -26,7 +26,7 @@
 | [REQ-020](REQ-020-resume-manifest.md) | [RESUME] Manifest и восстановление после прерывания | critical |
 | [REQ-021](REQ-021-resume-range.md) | [RESUME] HTTP Range только при реальной поддержке | medium |
 | [REQ-022](REQ-022-fs-sanitizer.md) | [FILESYSTEM] Кроссплатформенный filename sanitizer | critical |
-| [REQ-023](REQ-023-fs-layout.md) | [FILESYSTEM] Структура каталогов для track, album, playlist | high |
+| [REQ-023](REQ-023-fs-layout.md) | [FILESYSTEM] Структура каталогов для track, album, playlist, artist | high |
 | [REQ-024](REQ-024-fs-existing-files.md) | [FILESYSTEM] Поведение при существующих файлах | medium |
 | [REQ-025](REQ-025-meta-tags.md) | [METADATA] Запись тегов в аудиофайлы | high |
 | [REQ-026](REQ-026-meta-cover.md) | [METADATA] Встроенная обложка и cover.jpg | high |

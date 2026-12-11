@@ -25,7 +25,7 @@ export interface MetadataWriteRequest {
   readonly tags: MetadataTags;
   readonly writeTags?: boolean;
   readonly artwork?: ArtworkData;
-  readonly sourceKind: 'track' | 'album' | 'playlist';
+  readonly sourceKind: 'track' | 'album' | 'playlist' | 'artist';
   readonly embedArtwork: boolean;
   readonly saveCoverFile: boolean;
 }

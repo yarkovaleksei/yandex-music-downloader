@@ -106,7 +106,7 @@ describe('provider metadata', () => {
     expect(track.artwork?.key).toMatch(/^yandex-artwork:/);
     expect(track.artwork?.key).not.toContain('https://');
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(PROVIDER_SCHEMA_VERSION).toBe('1.1.0');
+    expect(PROVIDER_SCHEMA_VERSION).toBe('1.2.0');
   });
 
   it('использует full album endpoint и сохраняет все real volumes', async () => {
@@ -555,4 +555,57 @@ it('REQ-058: описание и изображение автора проец�
   );
   expect(playlist.description).toBe('Описание списка');
   expect(playlist.authorArtwork).toBeUndefined();
+});
+
+it('artist проходит настоящий SDK: профиль, страницы 20/20/1, пустой каталог и markers доступности', async () => {
+  const tracks = Array.from({ length: 41 }, (_, index) => ({
+    id: index + 1,
+    title: `Песня ${index + 1}`,
+    artists: [{ id: 8, name: 'Автор' }],
+    available: index !== 2,
+  }));
+  const fetch = vi.fn<AuthFetch>(async (url) => {
+    const parsed = new URL(url);
+    const page = Number(parsed.searchParams.get('page'));
+    return response({
+      result: parsed.pathname.endsWith('/tracks')
+        ? {
+            tracks: tracks.slice(page * 20, (page + 1) * 20),
+            pager: { page, perPage: 20, total: tracks.length },
+          }
+        : [{ id: 8, name: 'Автор' }],
+    });
+  });
+  const { provider } = setup(fetch);
+  expect(await provider.getArtist('8')).toEqual({ id: '8', name: 'Автор' });
+  const pages = await Promise.all(
+    [0, 1, 2].map((page) => provider.getArtistTracksPage('8', page, 20)),
+  );
+  expect(pages.map((page) => page.tracks.length)).toEqual([20, 20, 1]);
+  expect(pages[0]?.tracks[2]?.availability).toBe('unavailable');
+  expect(pages.flatMap((page) => page.tracks.map((track) => track.id))).toEqual(
+    tracks.map((track) => String(track.id)),
+  );
+  tracks.splice(0);
+  expect(await provider.getArtistTracksPage('8', 0, 20)).toEqual({
+    page: 0,
+    pageSize: 20,
+    total: 0,
+    tracks: [],
+  });
+  await expect(provider.getArtist('abc')).rejects.toBeDefined();
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it.each([
+  { pager: { page: 1, perPage: 20, total: 1 }, tracks: [{ id: 1 }] },
+  { pager: { page: 0, perPage: 10, total: 1 }, tracks: [{ id: 1 }] },
+  { pager: { page: 0, perPage: 20, total: 1 }, tracks: [] },
+  { pager: { page: 0, perPage: 20, total: 2 }, tracks: [{ id: 1 }, { id: 1 }] },
+  { tracks: [] },
+])('artist отвергает неполную/неправильную страницу: %j', async (raw) => {
+  const { provider } = setup(async () => response({ result: raw }));
+  await expect(provider.getArtistTracksPage('8', 0, 20)).rejects.toMatchObject({
+    code: 'PROVIDER_RESPONSE_INVALID',
+  });
 });

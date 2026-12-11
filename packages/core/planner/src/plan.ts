@@ -1,6 +1,7 @@
 import {
   ValidationError,
   type Album,
+  type Artist,
   type DownloadPlan,
   type MediaKind,
   type MediaReference,
@@ -90,4 +91,16 @@ export function buildPlaylistPlan(
     playlist.tracks.map((entry) => entry.track),
     playlist.owner,
   );
+}
+
+/** Каталог исполнителя фиксирует показанный порядок ID, включая единственную песню. */
+export function buildArtistPlan(
+  source: MediaReference,
+  artist: Artist,
+  tracks: readonly Track[],
+): DownloadPlan {
+  assertKind(source, 'artist');
+  if (new Set(tracks.map((track) => track.id)).size !== tracks.length)
+    throw new ValidationError();
+  return plan(source, artist.name, tracks, artist.name);
 }

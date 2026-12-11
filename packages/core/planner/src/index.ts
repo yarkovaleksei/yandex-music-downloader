@@ -2,7 +2,12 @@
 export const plannerCorePackage = '@music-downloader/core-planner';
 
 export { createTrackJobs, withSelectedVariant } from './jobs.js';
-export { buildAlbumPlan, buildPlaylistPlan, buildTrackPlan } from './plan.js';
+export {
+  buildAlbumPlan,
+  buildPlaylistPlan,
+  buildTrackPlan,
+  buildArtistPlan,
+} from './plan.js';
 export {
   resolvePlanVariants,
   resolveVariant,

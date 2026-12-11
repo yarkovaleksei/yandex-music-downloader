@@ -1,5 +1,7 @@
 import type {
   Account,
+  Artist,
+  ArtistTracksPage,
   Album,
   ArtworkData,
   ArtworkRef,
@@ -14,6 +16,8 @@ import type {
 import type { CacheKey, CacheStore } from '@music-downloader/persistence';
 import {
   decodeAlbum,
+  decodeArtist,
+  encodeArtist,
   decodeArtwork,
   decodePlaylist,
   decodeTrack,
@@ -70,6 +74,25 @@ export class CachedProvider implements MusicProvider {
         decodeTrack,
       ),
     );
+  }
+  public getArtist(id: string): Promise<Artist> {
+    return this.serial(() =>
+      this.cached(
+        'getArtist',
+        [id],
+        () => this.provider.getArtist(id),
+        encodeArtist,
+        decodeArtist,
+      ),
+    );
+  }
+  public getArtistTracksPage(
+    id: string,
+    page: number,
+    pageSize: number,
+  ): Promise<ArtistTracksPage> {
+    // Страницы одного анализа не смешиваются с независимыми TTL-снимками.
+    return this.provider.getArtistTracksPage(id, page, pageSize);
   }
   public getAlbum(id: string): Promise<Album> {
     return this.serial(() =>

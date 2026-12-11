@@ -293,17 +293,20 @@ export function Settings({
                     Альбомы: исполнитель / альбом / номер — трек
                   </MenuItem>
                 </TextField>
-                <FormControlLabel
-                  label="Заменять существующие файлы"
-                  control={
-                    <Switch
-                      checked={value.overwrite}
-                      onChange={(_, checked) =>
-                        setValue({ ...value, overwrite: checked })
-                      }
-                    />
-                  }
-                />
+                {/* Как у соседних строк: обёртка сохраняет отступ FormControlLabel внутри Stack. */}
+                <Box>
+                  <FormControlLabel
+                    label="Заменять существующие файлы"
+                    control={
+                      <Switch
+                        checked={value.overwrite}
+                        onChange={(_, checked) =>
+                          setValue({ ...value, overwrite: checked })
+                        }
+                      />
+                    }
+                  />
+                </Box>
                 {(
                   [
                     [

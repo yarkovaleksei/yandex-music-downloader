@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { appendArtistPage, artistPageSize } from './artist-catalog.js';
 import {
   aggregateJobStatus,
   createDownloadManager,
@@ -6,6 +7,7 @@ import {
 import type { DownloadManagerDependencies } from '@music-downloader/core-downloader';
 import {
   buildAlbumPlan,
+  buildArtistPlan,
   buildPlaylistPlan,
   buildTrackPlan,
   createTrackJobs,
@@ -24,6 +26,7 @@ import {
   type JobSnapshot,
   type ManifestStore,
   type MusicProvider,
+  type Track,
 } from '@music-downloader/shared';
 import type { ApplicationEvents } from './events.js';
 
@@ -37,6 +40,23 @@ async function planFor(
   provider: MusicProvider,
   source: DownloadRequest['source'],
 ) {
+  if (source.kind === 'artist') {
+    const artist = await provider.getArtist(source.id);
+    let tracks: readonly Track[] = [];
+    let total: number | undefined;
+    let page = 0;
+    do {
+      const result = await provider.getArtistTracksPage(
+        source.id,
+        page,
+        artistPageSize,
+      );
+      tracks = appendArtistPage(tracks, total, page++, result);
+      total = result.total;
+    } while (tracks.length < total);
+    if (!tracks.length) throw new ValidationError();
+    return buildArtistPlan(source, artist, tracks);
+  }
   if (source.kind === 'track')
     return buildTrackPlan(source, await provider.getTrack(source.id));
   if (source.kind === 'album')
@@ -142,6 +162,24 @@ export class Jobs {
       await planFor(this.provider, request.source),
       request.trackPositions,
     );
+    return this.createFromPlan(
+      request,
+      plan,
+      effective && request.source.kind === 'artist'
+        ? {
+            ...effective,
+            artistTrackIds: plan.tracks.map((item) => item.track.id),
+          }
+        : effective,
+    );
+  }
+
+  /** Внутренний путь получает уже доверенный immutable plan, без повторного обхода каталога. */
+  public async createFromPlan(
+    request: DownloadRequest,
+    plan: DownloadPlan,
+    effective?: EffectiveDownload,
+  ): Promise<JobSnapshot> {
     const now = new Date().toISOString();
     const manifest: JobManifestV1 = {
       version: 1,
@@ -322,7 +360,9 @@ export class Jobs {
           ? await this.provider.getTrack(source.id)
           : source.kind === 'album'
             ? await this.provider.getAlbum(source.id)
-            : await this.provider.getPlaylist(source.id);
+            : source.kind === 'artist'
+              ? await this.provider.getArtist(source.id)
+              : await this.provider.getPlaylist(source.id);
       if (!entity.artwork) return null;
       const image = await this.provider.fetchArtwork(entity.artwork, 100);
       if (
@@ -348,7 +388,9 @@ export class Jobs {
     const manifest = await this.store.read(jobId);
     const effective = manifest === undefined ? null : this.effective(manifest);
     if (effective === null) throw new ValidationError();
-    return this.create(effective, effective);
+    return manifest!.source.kind === 'artist'
+      ? this.createFromPlan(effective, manifest!.plan, effective)
+      : this.create(effective, effective);
   }
   private effective(manifest: JobManifestV1): EffectiveDownload | null {
     const value = this.desktopState?.snapshot(manifest.jobId);
@@ -360,6 +402,15 @@ export class Jobs {
       value.source.id !== manifest.source.id ||
       value.destination !== manifest.destination ||
       value.quality !== manifest.quality
+    )
+      return null;
+    if (
+      manifest.source.kind === 'artist' &&
+      (!value.artistTrackIds ||
+        value.artistTrackIds.length !== manifest.plan.tracks.length ||
+        !manifest.plan.tracks.every(
+          (track, index) => track.track.id === value.artistTrackIds?.[index],
+        ))
     )
       return null;
     return value;

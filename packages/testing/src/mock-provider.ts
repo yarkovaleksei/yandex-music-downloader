@@ -4,6 +4,8 @@ import {
   TrackUnavailableError,
   UnsupportedUrlError,
   type Account,
+  type Artist,
+  type ArtistTracksPage,
   type ArtworkData,
   type ArtworkRef,
   type AudioStream,
@@ -86,11 +88,34 @@ export class MockMusicProvider implements MusicProvider {
 
   public async resolveUrl(url: string): Promise<MediaReference> {
     await this.before('resolveUrl');
-    const match = /^mock:\/\/(track|album|playlist)\/([^/?#]+)$/.exec(url);
+    const match = /^mock:\/\/(track|album|playlist|artist)\/([^/?#]+)$/.exec(
+      url,
+    );
     if (match?.[1] === undefined || match[2] === undefined)
       throw new UnsupportedUrlError();
     const kind = toMediaKind(match[1]);
     return { provider: mockProviderId, kind, id: match[2] };
+  }
+
+  public async getArtist(id: string): Promise<Artist> {
+    await this.before('getArtist');
+    return { id, name: 'Тестовый исполнитель', artwork: mockArtwork };
+  }
+  public async getArtistTracksPage(
+    _id: string,
+    page: number,
+    pageSize: number,
+  ): Promise<ArtistTracksPage> {
+    await this.before('getArtistTracksPage');
+    const tracks = [mockTrack];
+    return {
+      page,
+      pageSize,
+      total: tracks.length,
+      tracks: tracks
+        .slice(page * pageSize, (page + 1) * pageSize)
+        .map((track) => cloneCollectionTrack(track, this.unavailableTrackIds)),
+    };
   }
 
   public async getTrack(id: string): Promise<Track> {
@@ -207,7 +232,12 @@ function clampOffset(offset: number): number {
 }
 
 function toMediaKind(value: string): MediaReference['kind'] {
-  if (value === 'track' || value === 'album' || value === 'playlist')
+  if (
+    value === 'track' ||
+    value === 'album' ||
+    value === 'playlist' ||
+    value === 'artist'
+  )
     return value;
   throw new UnsupportedUrlError();
 }

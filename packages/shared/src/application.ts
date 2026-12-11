@@ -51,6 +51,26 @@ export interface PreviewDto {
   }[];
 }
 
+/** Очередная порция строк: metadata остаётся внутри доверенного application. */
+export interface ArtistPreviewDto extends PreviewDto {
+  readonly previewId: string;
+  readonly loaded: number;
+  readonly total: number;
+  readonly complete: boolean;
+}
+
+/** Публичные счётчики порции позволяют собрать покрытие всего выбора без правил качества в UI. */
+export interface ArtistQualitiesDto extends Pick<
+  PreviewDto,
+  'qualities' | 'variants'
+> {
+  readonly tracks: readonly {
+    readonly id: string;
+    readonly variants?: readonly VariantSelection[];
+    readonly error?: string;
+  }[];
+}
+
 export interface DiagnosticsDto {
   readonly available: boolean;
   readonly backend?: string;

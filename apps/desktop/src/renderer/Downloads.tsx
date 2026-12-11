@@ -188,9 +188,11 @@ export function Downloads({
                   {expanded[job.jobId] ? '▾' : '▸'}{' '}
                   {job.source.kind === 'track'
                     ? 'Трек'
-                    : job.source.kind === 'album'
-                      ? 'Альбом'
-                      : 'Плейлист'}
+                    : job.source.kind === 'artist'
+                      ? 'Исполнитель'
+                      : job.source.kind === 'album'
+                        ? 'Альбом'
+                        : 'Плейлист'}
                 </Button>
                 {job.publicUrl ? (
                   <Link

@@ -90,6 +90,12 @@ function offlineProvider(options: {
         ? { ...found, availability: 'unavailable' as const }
         : found;
     },
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: async () => ({
       id: 'album',
       title: 'Альбом',

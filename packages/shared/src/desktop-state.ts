@@ -4,6 +4,8 @@ import type {
   DiagnosticsDto,
   ArtworkDto,
   JobSnapshot,
+  ArtistPreviewDto,
+  ArtistQualitiesDto,
 } from './application.js';
 import type { JsonObject, JsonValue } from './events.js';
 import type { DownloadRequest, MediaReference } from './domain.js';
@@ -50,6 +52,17 @@ export interface DesktopStateStore {
 }
 /** Отдельное расширение сохраняет совместимость существующего ApplicationApi и CLI. */
 export interface DesktopApplicationApi extends ApplicationApi {
+  startArtistPreview(
+    source: MediaReference,
+  ): Promise<ApplicationResult<ArtistPreviewDto>>;
+  loadArtistPreviewPage(
+    previewId: string,
+  ): Promise<ApplicationResult<ArtistPreviewDto>>;
+  artistPreviewQualities(
+    previewId: string,
+    trackIds: readonly string[],
+  ): Promise<ApplicationResult<ArtistQualitiesDto>>;
+  closeArtistPreview(previewId: string): Promise<ApplicationResult<null>>;
   accountAvatar(): Promise<ApplicationResult<ArtworkDto | null>>;
   getSettings(): Promise<ApplicationResult<DesktopSettings>>;
   saveSettings(

@@ -242,6 +242,12 @@ export async function invokeBroker(
       if (!destination) return failure(method, 'VALIDATION_ERROR');
       const rest = {
         source: request.source,
+        ...(request.artistPreviewId === undefined
+          ? {}
+          : { artistPreviewId: request.artistPreviewId }),
+        ...(request.artistTrackIds === undefined
+          ? {}
+          : { artistTrackIds: request.artistTrackIds }),
         quality: request.quality,
         ...(request.variantSelection === undefined
           ? {}

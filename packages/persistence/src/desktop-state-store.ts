@@ -135,7 +135,7 @@ function effectiveDownload(value: EffectiveDownload): EffectiveDownload {
   // Грамматика provider не дублируется в persistence; URL с параметрами и управляющие символы не принимаются.
   if (
     !value.source ||
-    !['track', 'album', 'playlist'].includes(value.source.kind) ||
+    !['track', 'album', 'playlist', 'artist'].includes(value.source.kind) ||
     !/^[\w-]+$/.test(value.source.provider) ||
     typeof value.source.id !== 'string' ||
     value.source.id.length === 0 ||
@@ -146,7 +146,17 @@ function effectiveDownload(value: EffectiveDownload): EffectiveDownload {
     )
   )
     throw new ValidationError();
+  if (
+    value.source.kind === 'artist'
+      ? value.trackPositions !== undefined || !validIds(value.artistTrackIds)
+      : value.artistTrackIds !== undefined ||
+        value.artistPreviewId !== undefined
+  )
+    throw new ValidationError();
   return {
+    ...(value.source.kind === 'artist'
+      ? { artistTrackIds: [...value.artistTrackIds!] }
+      : {}),
     source: {
       provider: value.source.provider,
       kind: value.source.kind,
@@ -168,6 +178,18 @@ function effectiveDownload(value: EffectiveDownload): EffectiveDownload {
       ? {}
       : { trackPositions: trackPositions(value.trackPositions) }),
   };
+}
+
+/** Выбор хранится буквально; временный preview handle не попадает в SQLite. */
+function validIds(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (id) => typeof id === 'string' && id.length > 0 && !/[?#\s]/.test(id),
+    ) &&
+    new Set(value).size === value.length
+  );
 }
 
 function trackPositions(value: unknown): readonly number[] {

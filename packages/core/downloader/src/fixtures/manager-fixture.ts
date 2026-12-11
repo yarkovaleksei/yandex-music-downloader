@@ -132,6 +132,12 @@ export function managerFixture(count = 20, concurrency = 3) {
       artists: [],
       artwork: { key: 'cover' },
     }),
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: async () => {
       throw new Error('Не используется.');
     },

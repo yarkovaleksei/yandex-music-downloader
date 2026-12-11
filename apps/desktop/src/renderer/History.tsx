@@ -33,7 +33,12 @@ import type {
   DesktopApi,
 } from '../contract/desktop-api.js';
 
-const kinds = { track: 'Трек', album: 'Альбом', playlist: 'Плейлист' };
+const kinds = {
+  track: 'Трек',
+  album: 'Альбом',
+  playlist: 'Плейлист',
+  artist: 'Исполнитель',
+};
 /** REQ-051: скрытие истории не удаляет файлы; legacy replay объясняется явно. */
 export function History({
   api,

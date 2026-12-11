@@ -12,13 +12,15 @@ import type {
   JobSnapshot,
   MediaReference,
   PreviewDto,
+  ArtistPreviewDto,
+  ArtistQualitiesDto,
 } from '@music-downloader/shared';
 
 const empty = z.undefined();
 const id = z.string().min(1).max(512);
 export const referenceSchema = z.strictObject({
   provider: id,
-  kind: z.enum(['track', 'album', 'playlist']),
+  kind: z.enum(['track', 'album', 'playlist', 'artist']),
   id,
 });
 export const variantSelectionSchema = z.strictObject({
@@ -55,20 +57,55 @@ export const methods = {
     executor: 'host',
   },
   preview: { input: referenceInput, executor: 'host' },
-  createDownload: {
+  startArtistPreview: { input: referenceInput, executor: 'host' },
+  loadArtistPreviewPage: {
+    input: z.strictObject({ previewId: id }),
+    executor: 'host',
+  },
+  artistPreviewQualities: {
     input: z.strictObject({
-      source: referenceSchema,
-      quality: z.enum(['best', 'lossless', 'high', 'normal']),
-      directoryRef,
-      variantSelection: variantSelectionSchema.optional(),
-      trackPositions: z
-        .array(z.number().int().positive())
+      previewId: id,
+      trackIds: z
+        .array(id)
         .min(1)
-        .max(10_000)
-        .refine((items) => new Set(items).size === items.length)
-        .optional(),
-      overwrite: z.boolean().optional(),
+        .max(4)
+        .refine((items) => new Set(items).size === items.length),
     }),
+    executor: 'host',
+  },
+  closeArtistPreview: {
+    input: z.strictObject({ previewId: id }),
+    executor: 'host',
+  },
+  createDownload: {
+    input: z
+      .strictObject({
+        source: referenceSchema,
+        quality: z.enum(['best', 'lossless', 'high', 'normal']),
+        directoryRef,
+        variantSelection: variantSelectionSchema.optional(),
+        trackPositions: z
+          .array(z.number().int().positive())
+          .min(1)
+          .max(10_000)
+          .refine((items) => new Set(items).size === items.length)
+          .optional(),
+        artistPreviewId: id.optional(),
+        artistTrackIds: z
+          .array(id)
+          .min(1)
+          .refine((items) => new Set(items).size === items.length)
+          .optional(),
+        overwrite: z.boolean().optional(),
+      })
+      .refine((input) =>
+        input.source.kind === 'artist'
+          ? !!input.artistPreviewId &&
+            !!input.artistTrackIds &&
+            input.trackPositions === undefined
+          : input.artistPreviewId === undefined &&
+            input.artistTrackIds === undefined,
+      ),
     executor: 'host',
   },
   pause: { input: jobInput, executor: 'host' },
@@ -148,6 +185,10 @@ export interface Results {
   logout: null;
   resolve: MediaReference;
   preview: PreviewDto;
+  startArtistPreview: ArtistPreviewDto;
+  loadArtistPreviewPage: ArtistPreviewDto;
+  artistPreviewQualities: ArtistQualitiesDto;
+  closeArtistPreview: null;
   createDownload: JobSnapshot;
   pause: JobSnapshot;
   resume: JobSnapshot;

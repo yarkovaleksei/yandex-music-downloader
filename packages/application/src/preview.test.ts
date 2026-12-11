@@ -26,6 +26,12 @@ const lossless = {
 function fixture() {
   return {
     getTrack: vi.fn(async () => track),
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: vi.fn(async () => ({
       id: 'album',
       title: 'Альбом',

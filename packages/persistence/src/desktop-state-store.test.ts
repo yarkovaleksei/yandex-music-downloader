@@ -90,7 +90,7 @@ it('ADR-014: populated production v1→v2 сохраняет job/import и со�
   expect(state.settings()).toEqual(defaultDesktopSettings);
   state.close();
   const after = new Database(path.join(stateDir, 'state.sqlite3'));
-  expect(after.pragma('user_version', { simple: true })).toBe(3);
+  expect(after.pragma('user_version', { simple: true })).toBe(4);
   expect(after.prepare('SELECT job_id FROM jobs').all()).toEqual([
     { job_id: 'old' },
   ]);
@@ -222,7 +222,7 @@ it('REQ-057: миграция v2→v3 и очистка очереди сохр�
   expect(reopened.hidden()).toEqual([]);
   reopened.close();
   const after = new Database(file);
-  expect(after.pragma('user_version', { simple: true })).toBe(3);
+  expect(after.pragma('user_version', { simple: true })).toBe(4);
   expect(
     tables.map((table) => after.prepare(`SELECT * FROM ${table}`).all()),
   ).toEqual(rows);
@@ -367,4 +367,52 @@ it('снимок хранит выбор треков и отклоняет пу
   expect(reopened.snapshot('all')).not.toHaveProperty('trackPositions');
   expect(reopened.snapshot('invalid')).toBeNull();
   reopened.close();
+});
+
+it('artist manifest и снимок сохраняют ID без временного handle; поля других типов запрещены', async () => {
+  const stateDir = await root();
+  const jobs = new SqliteManifestStore({ stateDir });
+  const original = manifestFixture('artist');
+  const source = { provider: 'mock', kind: 'artist' as const, id: 'author' };
+  await jobs.create({
+    ...original,
+    source,
+    plan: { ...original.plan, source },
+  });
+  const state = new SqliteDesktopStateStore({ stateDir });
+  const effective = {
+    source,
+    destination: stateDir,
+    quality: 'best' as const,
+    naming: 'collection' as const,
+    overwrite: false,
+    artistTrackIds: ['one', 'two'],
+    artistPreviewId: 'temporary-handle',
+  };
+  state.saveSnapshot('artist', effective);
+  expect(state.snapshot('artist')).toMatchObject({
+    source,
+    artistTrackIds: ['one', 'two'],
+  });
+  expect(state.snapshot('artist')).not.toHaveProperty('artistPreviewId');
+  expect(() =>
+    state.saveSnapshot('artist', {
+      ...effective,
+      artistTrackIds: ['one', 'one'],
+    }),
+  ).toThrow();
+  expect(() =>
+    state.saveSnapshot('artist', { ...effective, trackPositions: [1] }),
+  ).toThrow();
+  expect(() =>
+    state.saveSnapshot('artist', {
+      ...effective,
+      source: { ...source, kind: 'album' },
+    }),
+  ).toThrow();
+  state.close();
+  await jobs.close();
+  const reopened = new SqliteManifestStore({ stateDir });
+  expect((await reopened.read('artist'))?.source).toEqual(source);
+  await reopened.close();
 });

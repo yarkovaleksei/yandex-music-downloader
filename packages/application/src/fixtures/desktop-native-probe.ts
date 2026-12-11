@@ -72,6 +72,12 @@ function offlineProvider(): MusicProvider {
       title: 'Проверка SQLite',
       artists: [],
     }),
+    getArtist: async () => {
+      throw new Error('В этом сценарии профиль исполнителя не запрашивается.');
+    },
+    getArtistTracksPage: async () => {
+      throw new Error('В этом сценарии каталог исполнителя не запрашивается.');
+    },
     getAlbum: async () => {
       throw new Error('Не используется');
     },

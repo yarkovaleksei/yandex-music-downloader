@@ -86,11 +86,14 @@ test('Ссылка → предпросмотр → загрузка → пау�
       'Создавать плейлисты .m3u8',
     ])
       await page.getByLabel(label, { exact: true }).uncheck();
-    await page.getByRole('tab', { name: 'Внешний вид', exact: true }).click();
-    await page
-      .getByRole('main')
-      .getByLabel('Тёмная тема', { exact: true })
-      .check();
+    // Тема подтверждается host асинхронно и доступна только в sidebar.
+    const themeSwitch = page.getByLabel('Тёмная тема', { exact: true });
+    await themeSwitch.click();
+    await expect(themeSwitch).toBeChecked();
+    await expect(themeSwitch).toBeEnabled();
+    await page.screenshot({
+      path: testInfo.outputPath('settings-files-dark.png'),
+    });
     await page
       .getByRole('button', { name: 'Сохранить настройки', exact: true })
       .click();
@@ -306,5 +309,182 @@ test('Ссылка → предпросмотр → загрузка → пау�
       if (process.env.MUSIC_FINAL_KIT !== '1')
         await rm(fixture.directory, { recursive: true, force: true });
     }
+  }
+});
+
+test('Исполнитель: страницы, выбор ID, обе темы, пустой/ошибочный каталог и replay после restart', async () => {
+  const fixture = await prepare();
+  const info = test.info();
+  let app, page;
+  const env = { ...process.env, ...fixture.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  delete env.MUSIC_DOWNLOADER_SMOKE_DIR;
+  async function launch() {
+    app = await electron.launch({
+      executablePath: electronPath,
+      args: [path.join(fixture.directory, 'bootstrap.mjs')],
+      env,
+      timeout: 15_000,
+    });
+    page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(1440, 1000),
+    );
+    await expect(page.getByLabel('Ссылка на музыку')).toBeVisible();
+  }
+  async function analyze(url) {
+    await page.getByLabel('Ссылка на музыку').fill(url);
+    await page
+      .getByRole('button', { name: 'Анализировать', exact: true })
+      .click();
+  }
+  try {
+    await launch();
+    const examples = [
+      'https://music.yandex.ru/artist/25060741',
+      'https://music.yandex.ru/album/41245325',
+      'https://music.yandex.ru/album/39388850/track/145543620',
+      'https://music.yandex.ru/track/149480704',
+      'https://music.yandex.ru/users/username/playlists/123456',
+    ];
+    for (const dark of [false, true]) {
+      const theme = page.getByLabel('Тёмная тема', { exact: true });
+      if ((await theme.isChecked()) !== dark) {
+        await theme.click();
+        if (dark) await expect(theme).toBeChecked();
+        else await expect(theme).not.toBeChecked();
+      }
+      await expect(theme).toBeEnabled();
+      for (const url of examples) {
+        await page
+          .getByRole('button', { name: `＋ ${url}`, exact: true })
+          .click();
+        await expect(page.getByLabel('Ссылка на музыку')).toHaveValue(url);
+      }
+      expect(await jobs(page)).toEqual([]);
+      await page.screenshot({
+        path: info.outputPath(`artist-examples-${dark ? 'dark' : 'light'}.png`),
+      });
+      await analyze('mock://artist/e2e-empty');
+      await expect(
+        page.getByText('Каталог исполнителя пуст.', { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Добавить в загрузки', exact: true }),
+      ).toBeDisabled();
+      await page.screenshot({
+        path: info.outputPath(`artist-empty-${dark ? 'dark' : 'light'}.png`),
+      });
+      await page.getByLabel('Очистить ссылку').click();
+      await analyze('mock://artist/e2e-error');
+      await expect(page.getByText(/Повторите анализ ссылки/)).toBeVisible();
+      await expect(page.getByLabel('Выбрать все треки')).toBeDisabled();
+      await page.screenshot({
+        path: info.outputPath(`artist-error-${dark ? 'dark' : 'light'}.png`),
+      });
+      await page.getByLabel('Очистить ссылку').click();
+      await analyze('mock://artist/e2e-artist');
+      await expect(
+        page.getByText('Загружено 20 из 61', { exact: true }),
+      ).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath(`artist-progress-${dark ? 'dark' : 'light'}.png`),
+      });
+      await expect(
+        page.getByText('Загружено 61 из 61', { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', {
+          name: 'Качество: Лучшее доступное',
+          exact: true,
+        }),
+      ).toBeEnabled();
+      await page.getByLabel('Выбрать все треки').uncheck();
+      await page.getByLabel('Каталог 2', { exact: true }).check();
+      await page.getByLabel('Следующая страница треков').click();
+      await page.getByLabel('Каталог 61', { exact: true }).check();
+      await expect(
+        page.getByRole('button', {
+          name: 'Качество: Лучшее доступное',
+          exact: true,
+        }),
+      ).toBeEnabled();
+      await page.screenshot({
+        path: info.outputPath(
+          `artist-selection-${dark ? 'dark' : 'light'}.png`,
+        ),
+      });
+      if (!dark) await page.getByLabel('Очистить ссылку').click();
+    }
+    await page
+      .getByRole('button', { name: 'Выбрать папку', exact: true })
+      .click();
+    await page
+      .getByRole('button', { name: 'Добавить 2 трека', exact: true })
+      .click();
+    await expect
+      .poll(async () => (await jobs(page))[0]?.status)
+      .toBe('completed');
+    const original = (await jobs(page))[0];
+    expect(original.source.kind).toBe('artist');
+    expect(original.tracks).toHaveLength(2);
+    const paths = original.tracks.map((track) => track.resultPath);
+    expect(paths[0]).toContain('Каталог 2');
+    expect(paths[1]).toContain('Каталог 61');
+    for (const file of paths) {
+      expect(path.dirname(file)).toBe(
+        path.join(fixture.env.MUSIC_E2E_OUTPUT, 'Тестовый исполнитель'),
+      );
+      expect((await stat(file)).size).toBeGreaterThan(0);
+    }
+    await page.getByRole('button', { name: 'История', exact: true }).click();
+    await expect(page.getByText('Исполнитель', { exact: true })).toBeVisible();
+    expect((await history(page))[0]).toMatchObject({
+      count: 2,
+      source: { kind: 'artist' },
+      replayAvailable: true,
+    });
+    await app.close();
+    app = undefined;
+    env.MUSIC_E2E_CATALOG_RESTART = '1';
+    await launch();
+    await page.getByRole('button', { name: 'История', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Скачать снова', exact: true })
+      .click();
+    await expect.poll(async () => (await jobs(page)).length).toBe(2);
+    await expect
+      .poll(async () =>
+        (await jobs(page)).every((job) => job.status === 'completed'),
+      )
+      .toBe(true);
+    const replay = (await jobs(page)).find(
+      (job) => job.jobId !== original.jobId,
+    );
+    expect(replay.tracks.map((track) => track.resultPath)).toEqual(paths);
+    expect((await history(page)).every((entry) => entry.count === 2)).toBe(
+      true,
+    );
+    await writeFile(
+      info.outputPath('artist-result.json'),
+      JSON.stringify(
+        {
+          platform: process.platform,
+          selectedIds: ['artist-2', 'artist-61'],
+          original,
+          replay,
+          history: await history(page),
+        },
+        null,
+        2,
+      ),
+    );
+  } catch (error) {
+    if (page && !page.isClosed())
+      await page.screenshot({ path: info.outputPath('artist-failure.png') });
+    throw error;
+  } finally {
+    if (app) await app.close();
+    await rm(fixture.directory, { recursive: true, force: true });
   }
 });

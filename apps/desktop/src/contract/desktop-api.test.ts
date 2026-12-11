@@ -18,6 +18,10 @@ const samples: Record<Method, unknown> = {
   logout: undefined,
   resolve: { url: 'https://music.yandex.ru/track/1' },
   preview: { source },
+  startArtistPreview: { source: { ...source, kind: 'artist' } },
+  loadArtistPreviewPage: { previewId: 'snapshot' },
+  artistPreviewQualities: { previewId: 'snapshot', trackIds: ['1', '2'] },
+  closeArtistPreview: { previewId: 'snapshot' },
   createDownload: {
     source,
     quality: 'best',
@@ -547,4 +551,30 @@ it('main-методы журнала, описания версии и ссыл�
         host,
       ),
     ).toMatchObject({ kind: 'error' });
+});
+
+it('artist требует handle и уникальные ID, не принимает позиции и чужие artist-поля', () => {
+  const request = {
+    source: { provider: 'mock', kind: 'artist', id: '8' },
+    quality: 'best',
+    directoryRef: 'default-output',
+    artistPreviewId: 'snapshot',
+    artistTrackIds: ['2', '41'],
+  };
+  expect(parseInput('createDownload', request)).toEqual(request);
+  for (const invalid of [
+    { ...request, artistPreviewId: undefined },
+    { ...request, artistTrackIds: undefined },
+    { ...request, artistTrackIds: [] },
+    { ...request, artistTrackIds: ['2', '2'] },
+    { ...request, trackPositions: [1] },
+    { ...request, source },
+  ])
+    expect(() => parseInput('createDownload', invalid)).toThrow();
+  expect(() =>
+    parseInput('artistPreviewQualities', {
+      previewId: 'snapshot',
+      trackIds: ['1', '2', '3', '4', '5'],
+    }),
+  ).toThrow();
 });
