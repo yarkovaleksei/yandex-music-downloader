@@ -287,19 +287,20 @@
         display: block;
       }
 
-      /* Скриншот */
-      .shot {
+      /* Проморолик сохраняет пропорции на любом экране. */
+      .promo {
         display: block;
         margin: 56px auto 0;
         max-width: 1040px;
-      }
-      .shot img {
-        display: block;
         width: 100%;
         height: auto;
+        background: #000;
         border-radius: 16px;
         border: 1px solid var(--divider);
         box-shadow: 0 24px 64px rgba(15, 23, 42, 0.14);
+      }
+      .promo-credit {
+        margin: 16px auto 0;
       }
 
       section {
@@ -615,18 +616,30 @@
             <span class="meta" id="main-meta">Windows · macOS · Linux</span>
           </div>
 
-          <picture class="shot">
-            <source
-              media="(prefers-color-scheme: dark)"
-              srcset="images/preview-dark.webp"
-            />
-            <img
-              src="images/preview-light.webp"
-              width="1631"
-              height="1189"
-              alt="Предпросмотр альбома в Yandex Music Downloader: обложка, список треков с выбором, качество и папка загрузки"
-            />
-          </picture>
+          <!-- Ролик запускается по нажатию; заранее запрашиваются только метаданные. -->
+          <video
+            class="promo"
+            controls
+            playsinline
+            preload="metadata"
+            width="3840"
+            height="2160"
+            aria-label="Проморолик Yandex Music Downloader — Музыка едет с тобой"
+          >
+            <source src="videos/music-downloader-promo.mp4" type="video/mp4" />
+            Ваш браузер не поддерживает встроенный видеоплеер.
+            <a href="videos/music-downloader-promo.mp4">Скачайте проморолик</a>,
+            чтобы посмотреть его на компьютере.
+          </video>
+          <p class="promo-credit meta">
+            🎵 Музыка в ролике:
+            <a
+              href="https://music.yandex.ru/album/39388850/track/145543620"
+              target="_blank"
+              rel="noopener noreferrer"
+              >pegascinema — «Следы дорог»</a
+            >
+          </p>
         </div>
       </div>
 
