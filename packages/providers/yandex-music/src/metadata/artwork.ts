@@ -9,7 +9,12 @@ import type { AuthFetch } from '../auth-transport.js';
 import { invalidProviderResponse } from '../auth-errors.js';
 import { metadataHttpError } from './errors.js';
 
-const hosts = new Set(['avatars.yandex.net', 'avatars.mds.yandex.net']);
+// Каталог возвращает обложки с этих публичных CDN; произвольные домены запрещены.
+const hosts = new Set([
+  'avatars.yandex.net',
+  'avatars.mds.yandex.net',
+  'music-avatars.music.yandex.net',
+]);
 const prefix = 'yandex-artwork:';
 
 /** Ключ содержит только public resource identity, без signed query/credentials.

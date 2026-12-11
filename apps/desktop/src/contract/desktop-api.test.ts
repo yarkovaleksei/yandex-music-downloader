@@ -158,6 +158,31 @@ describe('DesktopApi ADR-016', () => {
       error: { message: expect.stringContaining('Разблокируйте') },
     });
   });
+  it.each([
+    ['UNSUPPORTED_URL', 'Ссылка не поддерживается.'],
+    ['TRACK_UNAVAILABLE', 'Трек недоступен.'],
+    ['NETWORK_ERROR', 'Не удалось связаться с источником музыки.'],
+    [
+      'PROVIDER_RESPONSE_INVALID',
+      'Источник музыки вернул некорректные данные.',
+    ],
+    ['QUALITY_UNAVAILABLE', 'Выбранное качество недоступно.'],
+    ['AUTH_ERROR', 'Требуется повторная авторизация.'],
+    ['UNKNOWN_FIXTURE_ERROR', 'Операция не выполнена.'],
+  ])(
+    'показывает безопасную причину %s после передачи через IPC',
+    (code, message) => {
+      const result = safeResult(
+        {
+          kind: 'error',
+          error: { code, message: 'native-fixture-secret' },
+        },
+        'preview',
+      );
+      expect(result).toMatchObject({ kind: 'error', error: { code, message } });
+      expect(JSON.stringify(result)).not.toContain('native-fixture-secret');
+    },
+  );
   it('REQ-039 не пропускает token/cookie/challenge/signed URL или native error в IPC', () => {
     for (const key of [
       'accessToken',

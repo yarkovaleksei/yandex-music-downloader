@@ -187,15 +187,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@dvxch/yandex-music@npm:0.3.0":
-  version: 0.3.0
-  resolution: "@dvxch/yandex-music@npm:0.3.0"
+"@dvxch/yandex-music@npm:0.4.1":
+  version: 0.4.1
+  resolution: "@dvxch/yandex-music@npm:0.4.1"
   peerDependencies:
     ws: ^8.0.0
   peerDependenciesMeta:
     ws:
       optional: true
-  checksum: 10c0/9be399f79beecc16bb9bf8a7bd65918b4cbfadfba71b9cb27376a94866da8da1e34959fab0ed88c7098d4e729e6735cfad082dd4667ed8125d592e0bfd7a5821
+  checksum: 10c0/6d897437b02394091a720ead17aba527c097643d7446c97183dd46797691d23d2648b8156a1b41284104cf05d804a73ecca6e07f826a109c0265565f12a07c1b
   languageName: node
   linkType: hard
 
@@ -1187,7 +1187,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@music-downloader/provider-yandex-music@workspace:packages/providers/yandex-music"
   dependencies:
-    "@dvxch/yandex-music": "npm:0.3.0"
+    "@dvxch/yandex-music": "npm:0.4.1"
     "@music-downloader/shared": "workspace:*"
     zod: "npm:4.6.5"
   languageName: unknown

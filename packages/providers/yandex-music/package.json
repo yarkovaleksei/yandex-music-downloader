@@ -10,7 +10,7 @@
     }
   },
   "dependencies": {
-    "@dvxch/yandex-music": "0.3.0",
+    "@dvxch/yandex-music": "0.4.1",
     "@music-downloader/shared": "workspace:*",
     "zod": "4.6.5"
   }

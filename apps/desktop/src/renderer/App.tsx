@@ -604,6 +604,7 @@ export function App({ api = window.desktopApi }: { api?: DesktopApi }) {
                     {[
                       'https://music.yandex.ru/album/123456',
                       'https://music.yandex.ru/track/987654',
+                      'https://music.yandex.ru/album/39388850/track/145543620',
                       'https://music.yandex.ru/users/username/playlists/123456',
                     ].map((example) => (
                       <Button

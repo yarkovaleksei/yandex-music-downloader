@@ -495,22 +495,18 @@ export class YandexMusicProviderAuth {
       ]);
       if (this.now() >= deadline) throw authenticationRequired();
       const result = await Promise.race([
-        oauth.pollDeviceToken(deviceCode),
+        // SDK различает ожидание и slow_down отдельными результатами одного poll.
+        // Интервал и общий deadline по-прежнему контролирует provider.
+        oauth.pollDeviceTokenOnce(deviceCode),
         cancel.then(() => {
           throw authenticationRequired();
         }),
       ]).catch((error: unknown) => {
         if (signal.aborted) throw authenticationRequired();
-        if (
-          error instanceof DeviceAuthError &&
-          error.message.includes('slow_down')
-        ) {
-          interval += 5000;
-          return null;
-        }
         throw error;
       });
-      if (result) return result;
+      if (result === 'slow_down') interval += 5000;
+      else if (result !== 'pending') return result;
     }
   }
 

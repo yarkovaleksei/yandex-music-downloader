@@ -6,7 +6,11 @@ import { artworkReference } from './artwork.js';
 /** H-002: binary request не наследует OAuth state и не экспортирует CDN URL.
  */
 describe('provider artwork', () => {
-  it('возвращает точные bytes/MIME и размер без Authorization', async () => {
+  it.each([
+    'avatars.yandex.net',
+    'avatars.mds.yandex.net',
+    'music-avatars.music.yandex.net',
+  ])('получает обложку с %s без Authorization', async (host) => {
     const fetch = vi.fn<AuthFetch>().mockResolvedValue({
       status: 200,
       headers: { get: () => 'image/jpeg; charset=binary' },
@@ -21,15 +25,13 @@ describe('provider artwork', () => {
       authInteraction: { notify: () => {} },
       fetch,
     });
-    const ref = artworkReference(
-      'avatars.yandex.net/get-music-content/1/hash.a.201-1/%%',
-    );
+    const ref = artworkReference(`${host}/get-music-content/1/hash.a.201-1/%%`);
     expect(await provider.fetchArtwork(ref, 300)).toEqual({
       bytes: Uint8Array.from([255, 216, 255]),
       mimeType: 'image/jpeg',
     });
     expect(fetch.mock.calls[0]?.[0]).toBe(
-      'https://avatars.yandex.net/get-music-content/1/hash.a.201-1/300x300',
+      `https://${host}/get-music-content/1/hash.a.201-1/300x300`,
     );
     expect(fetch.mock.calls[0]?.[1].headers).toEqual({ Accept: 'image/*' });
     expect(fetch.mock.calls[0]?.[1].redirect).toBe('error');

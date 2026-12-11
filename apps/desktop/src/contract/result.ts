@@ -1,14 +1,25 @@
 import type { ApplicationResult } from '@music-downloader/shared';
 
+// Из IPC берём только код: разрешённые сообщения не содержат текст SDK или секреты.
 const messages: Readonly<Record<string, string>> = {
+  NETWORK_ERROR: 'Не удалось связаться с источником музыки.',
+  AUTH_ERROR: 'Требуется повторная авторизация.',
+  API_CHANGED: 'Источник музыки изменил формат ответа.',
+  SERVICE_UNAVAILABLE: 'Источник музыки временно недоступен.',
+  PROVIDER_RESPONSE_INVALID: 'Источник музыки вернул некорректные данные.',
+  STREAM_EXPIRED: 'Ссылка на поток устарела.',
+  UNSUPPORTED_URL: 'Ссылка не поддерживается.',
+  TRACK_UNAVAILABLE: 'Трек недоступен.',
+  QUALITY_UNAVAILABLE: 'Выбранное качество недоступно.',
+  DOWNLOAD_ERROR: 'Загрузка не выполнена.',
+  DISK_FULL: 'Недостаточно места на диске.',
+  METADATA_ERROR: 'Не удалось обработать метаданные.',
   VALIDATION_ERROR: 'Данные не прошли проверку.',
   PERMISSION_DENIED: 'Нет прав для выполнения операции.',
   HOST_UNAVAILABLE:
     'Связь с приложением потеряна. Дождитесь восстановления соединения.',
   OUTCOME_UNKNOWN:
     'Время ожидания истекло. Исход операции неизвестен; обновите состояние.',
-  AUTH_ERROR:
-    'Авторизация недоступна. Разблокируйте или настройте системное хранилище и повторите вход.',
 };
 export function failure(
   command: string,
