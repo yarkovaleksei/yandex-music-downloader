@@ -76,8 +76,8 @@ yarn run desktop
 | Параметр        | По умолчанию | Действие                                                                              |
 | --------------- | ------------ | ------------------------------------------------------------------------------------- |
 | `writeTags`     | `true`       | Записывает текстовые теги; выключение не отключает встроенную обложку.                |
-| `saveCoverFile` | `true`       | Сохраняет отдельный `cover.jpg`, когда имеется обложка.                               |
-| `writeM3u8`     | `true`       | Создаёт существующий playlist `.m3u8` для коллекции.                                  |
+| `saveCoverFile` | `true`       | Сохраняет отдельный `cover.jpg` для альбома или плейлиста, когда имеется обложка.     |
+| `writeM3u8`     | `true`       | Создаёт `.m3u8` только для плейлиста.                                                 |
 | `theme`         | `light`      | Сохраняет светлую или тёмную тему (`light` / `dark`); переключается в боковой панели. |
 
 Поля сохраняются в JSON настроек SQLite. Отсутствующие поля настроек и снимков заданий при чтении получают значения по умолчанию без перезаписи данных. Эффективные параметры обработки и выбранный вариант фиксируются до запуска задания; resume/retry/replay используют исходный снимок даже после изменения текущих настроек. Для старых записей без снимка replay остаётся недоступен. Встроенная обложка включена независимо от текстовых тегов и отдельного `cover.jpg`.
@@ -260,7 +260,7 @@ Workspace-пакеты (все `private`, ESM): `@music-downloader/shared`, `@mu
 
 `CliCredentialStore` хранит единственную CLI credential текущего пользователя через `@napi-rs/keyring`; Linux принудительно выбирает Secret Service, а plaintext fallback отсутствует ([реализация](../packages/persistence/src/cli-credential-store.ts)).
 
-`@music-downloader/provider-yandex-music` реализует URL resolution, Device Authorization, metadata track/album/playlist и профиль artist, artwork, variants и открытие audio stream; текущий `PROVIDER_SCHEMA_VERSION` — `1.2.0` ([экспорт](../packages/providers/yandex-music/src/index.ts)). Вариант допускается только при явном `preview=false`; preview/unknown исключаются. Универсальные TTL signed URL и Range support не гарантируются.
+`@music-downloader/provider-yandex-music` реализует URL resolution, Device Authorization, metadata track/album/playlist, профиль и страницы каталога artist, artwork, variants и открытие audio stream; текущий `PROVIDER_SCHEMA_VERSION` — `1.2.0` ([экспорт](../packages/providers/yandex-music/src/index.ts)). Вариант допускается только при явном `preview=false`; preview/unknown исключаются. Универсальные TTL signed URL и Range support не гарантируются.
 
 ### Headless-компоненты
 
@@ -322,6 +322,8 @@ node apps/desktop/e2e/run.mjs
 
 Изолированный package закрепляет Playwright и использует workspace Electron; runner зависимости не скачивает. Linux требует графического дисплея и системных библиотек Electron; команды подготовки headless Linux и нативного запуска Windows/macOS приведены в [инструкции E2E](../apps/desktop/e2e/README.md). Сценарий проходит предпросмотр URL → явный старт → пауза → продолжение → завершение, проверяет непустой файл, тот же job в History и сохранение результата после штатного закрытия и нового запуска Electron с реальным SQLite. Renderer, IPC, utilityProcess, application, stores и обработка аудио настоящие; provider, каталоги состояния и ответ диалога выбора папки тестовые. Bootstrap сохраняет два automation switches для Playwright; это ограничивает доказательство и не проверяет удаление debugging endpoint в shipping entrypoint. Пользовательские данные, credentials и live provider не используются.
 
+Отдельный сценарий artist проверяет несколько страниц каталога, выбор песен на разных страницах UI, загрузку в папку исполнителя, историю и restart/replay с теми же ID при запрещённом чтении каталога. Обе темы, пять примеров, прогресс, пустой и ошибочный каталог проверяются в том же изолированном Electron.
+
 ## Проверка Windows и macOS
 
 На Windows x64 и macOS arm64/x64 проверяются готовые Linux-сборки: portable-запуск без установщика, офлайновый E2E с файлом и историей после restart, собственная подпись descriptor и ручное обновление N → N+1. В отчётах фиксируются build ID, revision, хеши, ОС/CPU/runtime/Rosetta. Результат относится только к проверенным артефактам.
@@ -379,13 +381,15 @@ REQ-скрипт обновляет `docs/requirements/README.md` целиком
 
 ## Database / migrations
 
-Application composition root по умолчанию создаёт `SqliteManifestStore` для CLI и desktop в общей базе `<stateDir>/state.sqlite3` версии 4 ([composition root](../packages/application/src/composition-root.ts), [store](../packages/persistence/src/sqlite-manifest-store.ts), [ADR-014](architecture-decisions/ADR-014-sqlite-persistence.md)). Реализованы forward-only миграции N → N+1 с резервной копией и идемпотентный импорт файловых manifest без удаления исходников; база новее поддерживаемой отклоняется с `STATE_SCHEMA_UNSUPPORTED` и не изменяется. `FileManifestStore` остаётся источником импорта и contract-тестов. Native `CliCredentialStore` хранит секреты в системном keyring, а не в SQLite; собственных миграций базы данных ему не требуется.
+Application composition root по умолчанию создаёт `SqliteManifestStore` для CLI и desktop в общей базе `<stateDir>/state.sqlite3` с версией схемы 4 ([composition root](../packages/application/src/composition-root.ts), [store](../packages/persistence/src/sqlite-manifest-store.ts), [ADR-014](architecture-decisions/ADR-014-sqlite-persistence.md)). Реализованы forward-only миграции N → N+1 с резервной копией и идемпотентный импорт файловых manifest без удаления исходников; база новее поддерживаемой отклоняется с `STATE_SCHEMA_UNSUPPORTED` и не изменяется. `FileManifestStore` остаётся источником импорта и contract-тестов. Native `CliCredentialStore` хранит секреты в системном keyring, а не в SQLite; собственных миграций базы данных ему не требуется.
 
 ## CI/CD
 
 CI приложения используется для дополнительных проверок только на Linux: lint, typecheck, format:check, unit tests на Node.js 24. Windows/macOS runners, интеграционные сценарии, Electron E2E и build в CI приложения не запускаются. CI не запускается, если изменились только файлы вне проверок: документация в `docs` и корневые `.md`, изображения, лицензия, инструкции агентов и лендинг `www`; `docs/development.md`, `docs/architecture.md`, REQ-040 и `docs/brand/icon.png` читают тесты, поэтому их изменение запускает CI. Ожидание или отказ CI не блокирует локальную приёмку.
 
 Лендинг `www` — статическая страница без сборки. Workflow `Pages` публикует каталог как есть на GitHub Pages (`https://yarkovaleksei.github.io/yandex-music-downloader/`) при push в main с изменениями в `www`; его можно запустить и вручную. Номер версии страница не хранит: ссылки на пакеты, размер и дату выпуска она берёт из GitHub API последнего релиза, а без ответа API ведёт на страницу релизов.
+
+На первом экране встроен [проморолик](../www/videos/music-downloader-promo.mp4) с нативным управлением, без автозапуска и с предварительной загрузкой метаданных. Под плеером указана музыка: [pegascinema — «Следы дорог»](https://music.yandex.ru/album/39388850/track/145543620); ссылка на песню открывается в новой вкладке. Для локального просмотра из корня выполните `python3 -m http.server 8765 --bind 127.0.0.1 --directory www` и откройте [локальную страницу](http://127.0.0.1:8765/).
 
 Перед слиянием выполняются локально:
 

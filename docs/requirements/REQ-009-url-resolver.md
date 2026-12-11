@@ -20,6 +20,6 @@ adrs:
 
 ## Acceptance
 
-- Table-driven unit-тесты покрывают валидные ссылки track/album/playlist (включая варианты с fragment, UTM-параметрами и разными поддерживаемыми hostname) и дают один и тот же канонический `MediaReference` для эквивалентных ссылок.
+- Table-driven unit-тесты покрывают валидные ссылки track/album/playlist/artist (включая варианты с fragment, UTM-параметрами и разными поддерживаемыми hostname) и дают один и тот же канонический `MediaReference` для эквивалентных ссылок.
 - Ссылки на неподдерживаемые типы ресурсов, чужие домены и мусорные строки дают `UnsupportedUrlError` с кодом `UNSUPPORTED_URL`.
 - Команда `download` автоматически определяет тип по URL; `track`/`album`/`playlist` отклоняют ссылку несоответствующего типа.
